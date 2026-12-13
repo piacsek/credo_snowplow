@@ -23,6 +23,14 @@ jobs:
         include:
           - elixir: "1.15.x"
             otp: "26.x"
+          - elixir: "1.16.x"
+            otp: "26.x"
+          - elixir: "1.17.x"
+            otp: "27.x"
+          - elixir: "1.18.x"
+            otp: "27.x"
+          - elixir: "1.19.x"
+            otp: "28.x"
           - version-file: .tool-versions
             latest: true
     steps:
@@ -41,3 +49,10 @@ jobs:
       - run: mix test
       - run: mix hex.build
       - run: mix docs
+
+  ci:
+    runs-on: ubuntu-latest
+    needs: test
+    if: always()
+    steps:
+      - run: test "${{ needs.test.result }}" = success
