@@ -99,12 +99,12 @@ without loading the module, so mocks defined only in test support are allowed.
 
 | Check | Required setting |
 | --- | --- |
-| `GetOrInsertCatalogRow` | `catalog_schemas` must be a non-empty list of schema modules. |
+| `GetOrInsertSharedReferenceRow` | `catalog_schemas` must be a non-empty list of schema modules. |
 | `MixedFrozenClock`, `PassthroughClockStub`, `RequireFreezeClock` | `clock_mock` must be the clock mock module. |
 | `WallClockWithFreezeClock` | `freeze_helper` must be a function name atom. |
 
 ```elixir
-{CredoSnowplow.GetOrInsertCatalogRow, [files: %{included: ["test/**/*.exs"]}, catalog_schemas: [Acme.Role]]},
+{CredoSnowplow.GetOrInsertSharedReferenceRow, [files: %{included: ["test/**/*.exs"]}, catalog_schemas: [Acme.Role]]},
 {CredoSnowplow.MixedFrozenClock, [files: %{included: ["test/**/*.exs"]}, clock_mock: Acme.Clock.Mock]},
 {CredoSnowplow.WallClockWithFreezeClock, [files: %{included: ["test/**/*.exs"]}, freeze_helper: :freeze_clock!]},
 ```
@@ -152,7 +152,7 @@ omitted, even when the project uses the same names as the examples.
 
 - Set `clock_mock` on `MixedFrozenClock`, `PassthroughClockStub` and `RequireFreezeClock`.
   Set `freeze_helper` on `WallClockWithFreezeClock` and add `freeze_helper_module` for
-  module-qualified calls. Set `catalog_schemas` on `GetOrInsertCatalogRow` to the schemas
+  module-qualified calls. Set `catalog_schemas` on `GetOrInsertSharedReferenceRow` to the schemas
   shared across tests. Disable these checks if they do not apply.
 - For `SeedsInAsyncTest`, set both `seeds_module: Acme.Seeds` and `seed_function: :seed!` to
   check project seed calls. Seed scripts under `priv/repo*/` are checked without these options.
@@ -175,6 +175,21 @@ omitted, even when the project uses the same names as the examples.
  ]},
 ```
 
+### Migrating the shared reference row check
+
+Replace `CredoSnowplow.GetOrInsertCatalogRow` with `CredoSnowplow.GetOrInsertSharedReferenceRow`
+in `.credo.exs`. Keep your file scope and the `catalog_schemas` option. If you relied on the
+old defaults, list your actual shared schemas or leave this check disabled. For example,
+a project that seeds roles and plans once per suite can use this entry.
+
+```elixir
+{CredoSnowplow.GetOrInsertSharedReferenceRow,
+ [
+   files: %{included: ["test/**/*.exs"]},
+   catalog_schemas: [Acme.Accounts.Role, Acme.Billing.Plan]
+ ]},
+```
+
 ### Options and defaults
 
 | Check (under `CredoSnowplow`) | Options and defaults |
@@ -184,7 +199,7 @@ omitted, even when the project uses the same names as the examples.
 | `CrossFileHardcodedUniqueValue` | `owner_tables: %{}`, `unique_fields: %{}`, `param_map_fields: []`, `string_id_owners: []`, `scoped_unique_fields: %{}` |
 | `EnvWriteWithoutRestore` | `restoring_helpers: []` |
 | `FunWithFlagsWriteWithAsync` | `flag_module: FunWithFlags` |
-| `GetOrInsertCatalogRow` | `catalog_schemas: []` |
+| `GetOrInsertSharedReferenceRow` | `catalog_schemas: []` |
 | `GlobalStateWithAsync` | `sync_only: []` |
 | `MixShellOutsideHelper` | `mix_shell_helper_module: nil` |
 | `MixedFrozenClock` | `clock_module: nil`, `clock_mock: nil` |

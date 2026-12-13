@@ -1,7 +1,7 @@
 defmodule CredoSnowplow.ConfigValidationTest do
   use ExUnit.Case, async: true
 
-  alias CredoSnowplow.GetOrInsertCatalogRow
+  alias CredoSnowplow.GetOrInsertSharedReferenceRow
   alias CredoSnowplow.MixedFrozenClock
   alias CredoSnowplow.NoRawUnboxedRun
   alias CredoSnowplow.PassthroughClockStub
@@ -15,7 +15,7 @@ defmodule CredoSnowplow.ConfigValidationTest do
   test "fails before scanning and reports all missing arguments once, even without matching files", %{tmp_dir: dir} do
     {output, status} =
       credo(dir, [
-        {GetOrInsertCatalogRow, [files: %{included: ["unmatched/"]}]},
+        {GetOrInsertSharedReferenceRow, [files: %{included: ["unmatched/"]}]},
         {RequireFreezeClock, []},
         {MixedFrozenClock, [clock_mock: nil]},
         {PassthroughClockStub, [clock_mock: "Acme.Clock.Mock"]},
@@ -28,7 +28,7 @@ defmodule CredoSnowplow.ConfigValidationTest do
     assert output =~ "freeze_helper: :freeze_clock!"
 
     for check <- [
-          GetOrInsertCatalogRow,
+          GetOrInsertSharedReferenceRow,
           RequireFreezeClock,
           MixedFrozenClock,
           PassthroughClockStub,
@@ -45,7 +45,7 @@ defmodule CredoSnowplow.ConfigValidationTest do
     for schemas <- [[], Acme.Role, [Acme.Role, nil], [:role], [:"Elixir.Bad."]] do
       {output, status} =
         credo(dir, [
-          {GetOrInsertCatalogRow, [catalog_schemas: schemas]},
+          {GetOrInsertSharedReferenceRow, [catalog_schemas: schemas]},
           {RequireFreezeClock, [clock_mock: :mock]},
           {WallClockWithFreezeClock, [freeze_helper: Acme.Clock]}
         ])
@@ -80,7 +80,7 @@ defmodule CredoSnowplow.ConfigValidationTest do
   test "allows unloaded modules and omitted optional settings, and skips disabled checks", %{tmp_dir: dir} do
     {output, status} =
       credo(dir, [
-        {GetOrInsertCatalogRow, [catalog_schemas: [Acme.Role]]},
+        {GetOrInsertSharedReferenceRow, [catalog_schemas: [Acme.Role]]},
         {RequireFreezeClock, [clock_mock: Acme.TestOnly.Mock]},
         {MixedFrozenClock, false},
         {NoRawUnboxedRun, [commit_helper_module: Acme.DB, commit_helpers: [:save!]]},
