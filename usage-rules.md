@@ -18,8 +18,8 @@ comment on the line above it.
 
 - Read now and today only through the app's clock module (for example `MyApp.Clock`), never `DateTime.utc_now`, `Date.utc_today` or `Timex.now`, in code, factories and test support.
 - Never use a literal date as "the future"; build dates relative to the frozen clock.
-- Make every function named like `today` or `local_date` get its instant from the clock module.
-- Freeze time only through the one freeze helper that sets every clock function from one instant; never stub a single clock function or stub it with the wall clock.
+- Derive local dates from the same clock as the rest of the app.
+- Freeze every clock callback at the same instant. Avoid stubs that delegate to the wall clock.
 - In a file that freezes the clock, derive every time from the frozen instant; never read the wall clock there.
 - In a test that expects an Oban unique-job conflict (Oban Pro Smart engine, finite period), put the same `inserted_at` on both job changesets so they cannot straddle a time bucket boundary.
 

@@ -8,6 +8,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- Consolidated seven clock checks into four, retiring `TodayHelperUsesClock`. Use the
+  [clock migration table](README.md#clock-checks) to update names, callback arities and file scopes.
 - Project modules, helper names and database uniqueness mappings now require explicit configuration.
   See [Migrating from 0.1.0](README.md#migrating-from-010) for the affected checks and examples.
 

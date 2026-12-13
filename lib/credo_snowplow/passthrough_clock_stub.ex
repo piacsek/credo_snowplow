@@ -5,6 +5,7 @@ defmodule CredoSnowplow.PassthroughClockStub do
     exit_status: 3,
     param_defaults: [
       clock_mock: nil,
+      clock_callbacks: [],
       clock_real: nil,
       freeze_helper: nil
     ],
@@ -29,57 +30,28 @@ defmodule CredoSnowplow.PassthroughClockStub do
       Guide: https://hexdocs.pm/credo_snowplow/flaky-tests.html#freeze-the-whole-clock-through-one-helper
       """,
       params: [
+        clock_callbacks: "Optional callback names and arities to check.",
         clock_mock: "The Mox mock of the clock module.",
         clock_real: "The real implementation `stub_with` resets the mock to.",
         freeze_helper: "The name of the 1-arity function that freezes the clock."
       ]
     ]
 
-  use CredoSnowplow.Helpers.RequiredParams, required: [clock_mock: {:module, Acme.Clock.Mock}]
+  use CredoSnowplow.Helpers.RequiredParams,
+    required: [clock_mock: {:module, Acme.Clock.Mock}],
+    optional: [clock_callbacks: {:callbacks, [instant: 0]}]
 
   alias CredoSnowplow.Helpers.ClockMoxCalls
-
-  @wall_clock [{:DateTime, :utc_now}, {:Date, :utc_today}, {:NaiveDateTime, :utc_now}]
 
   def run(%SourceFile{} = source_file, params \\ []) do
     issue_meta = IssueMeta.for(source_file, params)
     message = message(params)
 
-    source_file
-    |> SourceFile.ast()
-    |> ClockMoxCalls.collect(Params.get(params, :clock_mock, __MODULE__))
-    |> Enum.filter(&passthrough?/1)
-    |> Enum.map(&format_issue(issue_meta, line_no: &1.line, message: message))
-  end
+    {_rest, calls} = ClockMoxCalls.extract(SourceFile.ast(source_file), params)
 
-  defp passthrough?(%{fun: fun, args: args}) when fun in [:stub, :expect] do
-    args
-    |> List.last()
-    |> wall_clock_fun?()
-  end
-
-  defp passthrough?(_call) do
-    false
-  end
-
-  defp wall_clock_fun?({:&, _, [{:/, _, [call, _arity]}]}) do
-    wall_clock_call?(call)
-  end
-
-  defp wall_clock_fun?({:fn, _, [{:->, _, [_params, body]}]}) do
-    wall_clock_call?(body)
-  end
-
-  defp wall_clock_fun?(_node) do
-    false
-  end
-
-  defp wall_clock_call?({{:., _, [{:__aliases__, _, [module]}, fun]}, _meta, _args}) do
-    {module, fun} in @wall_clock
-  end
-
-  defp wall_clock_call?(_node) do
-    false
+    for %{kind: :passthrough, line: line} <- calls do
+      format_issue(issue_meta, line_no: line, message: message)
+    end
   end
 
   defp message(params) do
