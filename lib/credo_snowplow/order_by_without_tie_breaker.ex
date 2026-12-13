@@ -1,0 +1,180 @@
+defmodule CredoSnowplow.OrderByWithoutTieBreaker do
+  use Credo.Check,
+    base_priority: :high,
+    category: :warning,
+    exit_status: 3,
+    explanations: [
+      check: """
+      An Ecto order whose only key is a timestamp-like field (`*_at`, `*_on`, `*date`,
+      `*month`) has no defined order for rows that share that value. Many tables keep
+      whole seconds (`timestamp(0)` columns, Ecto `:utc_datetime`, plain `timestamps()`
+      without a microsecond type), so rows written in the same second tie. A "latest row" query (`limit: 1`, `first/1`, `Repo.one`) then returns a
+      random row, and a rendered list comes back in random order. Tests that insert two
+      rows in quick succession flake on it.
+
+      End the order with a unique key:
+
+          from(r in Row, order_by: [desc: r.inserted_at, desc: r.id], limit: 1)
+
+      On a bigint id this is insertion order. On a UUID id it is deterministic but not
+      insertion order, so a test that asserts order there must give its fixtures
+      distinct timestamps.
+
+      Credo sees one file at a time and cannot tell a microsecond column from a
+      second-precision one, so this check asks for a deterministic order everywhere.
+
+      Covered shapes: the `order_by:` keyword of `from/2` (including pinned preload
+      subqueries), `order_by/2,3` calls piped or not, remote `order_by/2,3` calls on any
+      alias (`Ecto.Query.order_by`, `Query.order_by`), `first/2` and `last/2` with an
+      order (local, `Ecto.Query.` or an alias ending in `Query`), and the
+      `preload_order:` option of an association. A pinned direction
+      (`{^dir, r.inserted_at}`) is still checked. A fully pinned order (`^order`) is
+      skipped.
+
+      Guide: https://hexdocs.pm/credo_snowplow/flaky-tests.html#break-ties-when-ordering-by-a-timestamp
+      """
+    ]
+
+  @directions [
+    :asc,
+    :desc,
+    :asc_nulls_first,
+    :asc_nulls_last,
+    :desc_nulls_first,
+    :desc_nulls_last
+  ]
+  @order_calls [:order_by, :first, :last]
+  @order_keys [:order_by, :preload_order]
+  @timestamp_like ~r/(_at|_on|date|month)$/
+
+  def run(%SourceFile{} = source_file, params \\ []) do
+    issue_meta = IssueMeta.for(source_file, params)
+
+    source_file
+    |> SourceFile.ast()
+    |> Macro.prewalk({[], 1}, &collect/2)
+    |> elem(1)
+    |> elem(0)
+    |> Enum.reverse()
+    |> Enum.map(fn {field, line} -> issue(issue_meta, field, line) end)
+  end
+
+  defp collect({definer, _meta, [{name, _, _} | body]}, acc)
+       when definer in [:def, :defp] and name in @order_calls do
+    {body, acc}
+  end
+
+  defp collect({key, order} = node, {issues, line}) when key in @order_keys do
+    {node, {add_lone_timestamp(order, issues, first_line(order) || line), line}}
+  end
+
+  defp collect({name, meta, args} = node, {issues, line})
+       when name in @order_calls and is_list(args) and args != [] do
+    line = Keyword.get(meta, :line, line)
+    {node, {add_lone_timestamp(List.last(args), issues, line), line}}
+  end
+
+  defp collect({{:., _, [{:__aliases__, _, aliases}, :order_by]}, meta, args} = node, {issues, line})
+       when is_list(aliases) and is_list(args) and args != [] do
+    line = Keyword.get(meta, :line, line)
+    {node, {add_lone_timestamp(List.last(args), issues, line), line}}
+  end
+
+  defp collect({{:., _, [{:__aliases__, _, aliases}, name]}, meta, [_query, order]} = node, {issues, line})
+       when name in [:first, :last] and is_list(aliases) do
+    line = Keyword.get(meta, :line, line)
+    {node, {add_query_order(aliases, order, issues, line), line}}
+  end
+
+  defp collect({{:., _, [{:__aliases__, _, aliases}, name]}, meta, [order]} = node, {issues, line})
+       when name in [:first, :last] and is_list(aliases) do
+    line = Keyword.get(meta, :line, line)
+    {node, {add_query_order(aliases, order, issues, line), line}}
+  end
+
+  defp collect({_name, meta, _args} = node, {issues, line}) when is_list(meta) do
+    {node, {issues, Keyword.get(meta, :line, line)}}
+  end
+
+  defp collect(node, acc) do
+    {node, acc}
+  end
+
+  defp add_query_order(aliases, order, issues, line) do
+    if List.last(aliases) == :Query do
+      add_lone_timestamp(order, issues, line)
+    else
+      issues
+    end
+  end
+
+  defp add_lone_timestamp(order, issues, line) do
+    with {:ok, field} <- lone_field(order),
+         true <- timestamp_like?(field) do
+      [{field, line} | issues]
+    else
+      _not_lone_timestamp -> issues
+    end
+  end
+
+  defp lone_field([term]) do
+    lone_field(term)
+  end
+
+  defp lone_field({direction, term}) when direction in @directions do
+    field_name(term)
+  end
+
+  defp lone_field({{:^, _, [_direction]}, term}) do
+    field_name(term)
+  end
+
+  defp lone_field({:{}, _, [direction, term]}) when direction in @directions do
+    field_name(term)
+  end
+
+  defp lone_field(term) do
+    field_name(term)
+  end
+
+  defp field_name(field) when is_atom(field) and field not in [nil, true, false] do
+    {:ok, field}
+  end
+
+  defp field_name({{:., _, [{binding, _, context}, field]}, _, []})
+       when is_atom(binding) and is_atom(context) and is_atom(field) do
+    {:ok, field}
+  end
+
+  defp field_name({:field, _, [{binding, _, context}, field]})
+       when is_atom(binding) and is_atom(context) and is_atom(field) do
+    {:ok, field}
+  end
+
+  defp field_name(_other) do
+    :error
+  end
+
+  defp timestamp_like?(field) do
+    Regex.match?(@timestamp_like, Atom.to_string(field))
+  end
+
+  defp first_line(ast) do
+    ast
+    |> Macro.prewalk(nil, fn
+      {_name, meta, _args} = node, nil when is_list(meta) -> {node, Keyword.get(meta, :line)}
+      node, line -> {node, line}
+    end)
+    |> elem(1)
+  end
+
+  defp issue(issue_meta, field, line) do
+    format_issue(
+      issue_meta,
+      line_no: line,
+      trigger: Atom.to_string(field),
+      message:
+        "Order by #{field} alone does not order rows that share that value. Add a unique tie-breaker such as the id."
+    )
+  end
+end

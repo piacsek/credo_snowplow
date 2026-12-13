@@ -1,0 +1,1241 @@
+# Flaky tests
+
+Rules that keep an Elixir test suite deterministic: ExUnit, the Ecto SQL sandbox on Postgres,
+Phoenix LiveView, Oban and Mox. Each rule comes from a cause of random failures seen in a large
+suite, and each one can be enforced by a lint check (a custom Credo check, for example) or by a CI
+job. Where `credo_snowplow` ships a check for a rule, the rule names it; the rules hold without them.
+
+[`usage-rules.md`](https://github.com/piacsek/credo_snowplow/blob/main/usage-rules.md) is the same
+list in one line per rule, for coding agents.
+
+Escape hatches in examples carry a comment of the form `# TICKET-123: reason` on the line above.
+
+## Contents
+
+1. [CI and guardrails](#ci-and-guardrails)
+   - [Run every custom check](#run-every-custom-check)
+   - [Let exclusion lists only shrink](#let-exclusion-lists-only-shrink)
+   - [Justify every escape hatch with a ticket](#justify-every-escape-hatch-with-a-ticket)
+   - [Stress changed test files and fail closed](#stress-changed-test-files-and-fail-closed)
+   - [Record flake history and script retries](#record-flake-history-and-script-retries)
+   - [Keep migrations out of the test suite](#keep-migrations-out-of-the-test-suite)
+2. [Time and clocks](#time-and-clocks)
+   - [Read time through one clock module](#read-time-through-one-clock-module)
+   - [Make every today helper read the clock](#make-every-today-helper-read-the-clock)
+   - [Freeze the whole clock through one helper](#freeze-the-whole-clock-through-one-helper)
+   - [Never mix a frozen clock with the wall clock](#never-mix-a-frozen-clock-with-the-wall-clock)
+   - [Pin the time behind unique job conflicts](#pin-the-time-behind-unique-job-conflicts)
+3. [Shared rows and database locks](#shared-rows-and-database-locks)
+   - [Keep full seeds out of async tests](#keep-full-seeds-out-of-async-tests)
+   - [Keep schema changes and table locks out of async tests](#keep-schema-changes-and-table-locks-out-of-async-tests)
+   - [Derive advisory lock keys from the record](#derive-advisory-lock-keys-from-the-record)
+   - [Commit outside the sandbox only through a cleanup helper](#commit-outside-the-sandbox-only-through-a-cleanup-helper)
+   - [Never reuse a literal unique value across async files](#never-reuse-a-literal-unique-value-across-async-files)
+   - [Never insert a fixed id in an async test](#never-insert-a-fixed-id-in-an-async-test)
+   - [Never fold a unique integer into a small range](#never-fold-a-unique-integer-into-a-small-range)
+   - [Seed shared catalog rows once](#seed-shared-catalog-rows-once)
+   - [Leave sandbox checkout and mode to the case template](#leave-sandbox-checkout-and-mode-to-the-case-template)
+   - [Run background work under a supervisor](#run-background-work-under-a-supervisor)
+4. [Assertions that match by accident](#assertions-that-match-by-accident)
+   - [Never refute a short literal against a whole page](#never-refute-a-short-literal-against-a-whole-page)
+5. [LiveView waits and background work](#liveview-waits-and-background-work)
+   - [Wait for async work through one checked helper](#wait-for-async-work-through-one-checked-helper)
+   - [Never wait less than one second](#never-wait-less-than-one-second)
+   - [Wait for a confirmed action before reading its effects](#wait-for-a-confirmed-action-before-reading-its-effects)
+   - [Assert the patch the page pushes](#assert-the-patch-the-page-pushes)
+   - [Never start a bare task in a LiveView](#never-start-a-bare-task-in-a-liveview)
+   - [Wait on the event, never sleep](#wait-on-the-event-never-sleep)
+6. [Ordering and randomness](#ordering-and-randomness)
+   - [Break ties when ordering by a timestamp](#break-ties-when-ordering-by-a-timestamp)
+   - [Sort dates with their module](#sort-dates-with-their-module)
+   - [Order inside SQL aggregates](#order-inside-sql-aggregates)
+   - [Never pick a row by position from an unordered query](#never-pick-a-row-by-position-from-an-unordered-query)
+   - [Keep factories deterministic](#keep-factories-deterministic)
+   - [Pin the seed of any random pick in a test](#pin-the-seed-of-any-random-pick-in-a-test)
+7. [Global state](#global-state)
+   - [Never assert an empty or exact log capture in async tests](#never-assert-an-empty-or-exact-log-capture-in-async-tests)
+   - [Never change the global log level](#never-change-the-global-log-level)
+   - [Replace module-swapping mocks with Mox](#replace-module-swapping-mocks-with-mox)
+   - [Never write global state in async files](#never-write-global-state-in-async-files)
+   - [Restore every environment write after the test](#restore-every-environment-write-after-the-test)
+   - [Set the Mix shell only through a restoring helper](#set-the-mix-shell-only-through-a-restoring-helper)
+   - [Choose Mox and Req.Test modes from the test context](#choose-mox-and-req-test-modes-from-the-test-context)
+   - [Keep the database and feature flags out of exit callbacks](#keep-the-database-and-feature-flags-out-of-exit-callbacks)
+8. [Skipped and quarantined tests](#skipped-and-quarantined-tests)
+   - [Write the test or delete it](#write-the-test-or-delete-it)
+   - [Quarantine with a ticket instead of skipping](#quarantine-with-a-ticket-instead-of-skipping)
+   - [Run quarantined tests every night](#run-quarantined-tests-every-night)
+   - [Never end a LiveView test with an expectation pending](#never-end-a-liveview-test-with-an-expectation-pending)
+
+## CI and guardrails
+
+The checks that keep every other rule honest. Without them a check can exist and never run, and a
+quick `async: false`, skip tag or sleep hides a flake without a trace.
+
+### Run every custom check
+
+**Symptom.** A custom check is in the repository, its tests pass, and the violations it targets
+keep landing.
+
+**Cause.** The check was never added to the lint configuration (`.credo.exs`), so it never ran.
+
+**Rule.** A CI step lists every check module in the checks folder and fails when one is not wired
+in the lint configuration. Delete a check you do not want instead of leaving it unwired.
+
+### Let exclusion lists only shrink
+
+**Symptom.** A rule is "enforced", yet new code breaks it because the file it lives in was on the
+list of files the check ignores.
+
+**Cause.** A new check starts with a baseline of files that already break it. Nothing stops that
+baseline from growing.
+
+**Rule.** CI compares each check's list of excluded files with the main branch and fails when a
+file is added. Fixing a file removes it from the list.
+
+### Justify every escape hatch with a ticket
+
+**Symptom.** A flaky test "goes away" after a change, and nobody can say why it was flaky.
+
+**Cause.** `async: false`, a skip or timeout tag, a sleep or a lint-disable comment silences the
+flake for free.
+
+**Rule.** CI fails when a change adds any of these without a comment of the form
+`# TICKET-123: reason` on the line above: an `async: false`, a test file without `async: true`, a
+`@tag :skip` or `@tag timeout:`, a `Process.sleep`, or a lint-disable comment.
+
+### Stress changed test files and fail closed
+
+**Symptom.** A new flaky test passes review and CI, then fails once a week on the main branch.
+
+**Cause.** One green run proves little. A stress job that repeats the changed files helps, but if it
+skips silently on errors (no files found, a compile error, a missing database), it reports success
+without having run anything.
+
+**Rule.** For every pull request, run each changed test file many times, for example with
+`mix test --repeat-until-failure 50 <files>` (Elixir 1.17 or later). The job fails when it cannot
+determine or run the files. Only "there are no changed test files" counts as a pass without running.
+
+### Record flake history and script retries
+
+**Symptom.** The same test is reported flaky again and again, each time as if new.
+
+**Cause.** Flaky test reports carry no history, and CI retries are ad hoc, so failures that a retry
+hid are lost.
+
+**Rule.** Every flaky test report records how often the test failed and in which runs. Retries are
+a script with its own tests, not hand edits to the workflow, and every retried failure is recorded.
+
+### Keep migrations out of the test suite
+
+**Symptom.** Tests across the suite fail with lock timeouts or with missing or extra columns while
+one test file is running.
+
+**Cause.** A test that runs or loads a migration changes the schema of the database every other
+test is using at the same time.
+
+**Rule.** No test runs or loads a migration module, and no test file lives in a migrations folder.
+Test what the migration produced through the schema the suite already migrated. Check: `CredoSnowplow.NoMigrationTests`.
+
+Bad:
+
+```elixir
+test "adds the status column" do
+  Ecto.Migrator.up(Repo, 20_260_101_000_000, MyApp.Repo.Migrations.AddStatusToOrders)
+  assert %{rows: [[1]]} = Repo.query!("SELECT 1 FROM information_schema.columns WHERE column_name = 'status'")
+end
+```
+
+Good:
+
+```elixir
+test "orders default to pending" do
+  order = insert(:order)
+  assert Repo.reload!(order).status == :pending
+end
+```
+
+## Time and clocks
+
+Tests that pass until the calendar moves. Every rule here assumes one clock module the whole app
+reads time through (for example `MyApp.Clock`, backed by a Mox mock in tests) and one freeze
+helper that sets every clock function from a single instant:
+
+```elixir
+def freeze_clock!(%DateTime{} = instant) do
+  Mox.stub(MyApp.ClockMock, :utc_now, fn -> instant end)
+  Mox.stub(MyApp.ClockMock, :today, fn -> DateTime.to_date(instant) end)
+  instant
+end
+```
+
+### Read time through one clock module
+
+**Symptom.** A test passes for months, then fails on every run from a given date on. A test gives
+`~D[2027-01-01]` as "a date in the future", and the code compares it with the real today.
+
+**Cause.** Production code reads the wall clock directly, so tests cannot control "now" and fall
+back on literal dates that expire.
+
+**Rule.** Production code, factories and test support read now and today through the clock module,
+never `DateTime.utc_now/0`, `Date.utc_today/0`, `NaiveDateTime.utc_now/0`, `Timex.now/0` or
+`Timex.today/0`. Tests build dates relative to the clock. Checks: `CredoSnowplow.NoWallClockOutsideClock`, `CredoSnowplow.NoWallClockInFactories`.
+
+Bad:
+
+```elixir
+def active?(%Subscription{ends_on: ends_on}), do: Date.compare(ends_on, Date.utc_today()) != :lt
+
+test "a subscription ending in the future is active" do
+  subscription = insert(:subscription, ends_on: ~D[2027-01-01])
+  assert Subscriptions.active?(subscription)
+end
+```
+
+Good:
+
+```elixir
+def active?(%Subscription{ends_on: ends_on}), do: Date.compare(ends_on, MyApp.Clock.today()) != :lt
+
+test "a subscription ending in the future is active" do
+  now = freeze_clock!(~U[2026-03-10 12:00:00Z])
+  subscription = insert(:subscription, ends_on: now |> DateTime.to_date() |> Date.add(30))
+  assert Subscriptions.active?(subscription)
+end
+```
+
+### Make every today helper read the clock
+
+**Symptom.** Frozen-clock tests fail only when CI runs near midnight in some time zone.
+
+**Cause.** A helper that computes "today" in a local time zone reads the real clock, so it
+disagrees with the frozen clock the rest of the test uses.
+
+**Rule.** Any function named like `today`, `*_today` or `local_date` gets its instant from the clock
+module. Check: `CredoSnowplow.TodayHelperUsesClock`.
+
+Bad:
+
+```elixir
+def local_date(time_zone), do: time_zone |> DateTime.now!() |> DateTime.to_date()
+```
+
+Good:
+
+```elixir
+def local_date(time_zone), do: MyApp.Clock.utc_now() |> DateTime.shift_zone!(time_zone) |> DateTime.to_date()
+```
+
+### Freeze the whole clock through one helper
+
+**Symptom.** A frozen-clock test fails on some days: the code saw the frozen time in one place and
+the real date in another.
+
+**Cause.** The test stubbed one clock function (`utc_now`) and left the others (`today`) real, or
+wrote a stub that returns the wall clock and so freezes nothing.
+
+**Rule.** Freeze time only through the freeze helper, which sets every clock function from one
+instant. A stub of the clock mock in a test file is rejected, and so is a stub that returns the wall
+clock. Checks: `CredoSnowplow.RequireFreezeClock`, `CredoSnowplow.PassthroughClockStub`.
+
+Bad:
+
+```elixir
+setup do
+  Mox.stub(MyApp.ClockMock, :utc_now, fn -> ~U[2026-03-10 23:30:00Z] end)
+  Mox.stub(MyApp.ClockMock, :today, &Date.utc_today/0)
+  :ok
+end
+```
+
+Good:
+
+```elixir
+setup do
+  freeze_clock!(~U[2026-03-10 23:30:00Z])
+  :ok
+end
+```
+
+### Never mix a frozen clock with the wall clock
+
+**Symptom.** Under a frozen clock, fixtures sometimes fall on the wrong side of a boundary.
+
+**Cause.** The test froze the clock but built fixtures from the real date.
+
+**Rule.** A test file that freezes the clock does not read the wall clock anywhere. Derive every
+time from the frozen instant. Checks: `CredoSnowplow.MixedFrozenClock`, `CredoSnowplow.WallClockWithFreezeClock`.
+
+Bad:
+
+```elixir
+test "upcoming events exclude past ones" do
+  freeze_clock!(~U[2026-03-10 12:00:00Z])
+  insert(:event, starts_at: DateTime.add(DateTime.utc_now(), 3600))
+  assert [_event] = Events.upcoming()
+end
+```
+
+Good:
+
+```elixir
+test "upcoming events exclude past ones" do
+  now = freeze_clock!(~U[2026-03-10 12:00:00Z])
+  insert(:event, starts_at: DateTime.add(now, 3600))
+  assert [_event] = Events.upcoming()
+end
+```
+
+### Pin the time behind unique job conflicts
+
+**Symptom.** A test that inserts the same Oban job twice and expects the second to conflict fails
+now and then.
+
+**Cause.** Oban Pro's Smart engine builds the unique key for a finite period from an epoch-aligned
+time bucket of the job's `inserted_at`, which defaults to the current time. Two inserts that land on
+either side of a bucket boundary get different keys and the expected conflict never happens. Jobs
+with `period: :infinity` have no bucket and are not affected.
+
+**Rule.** A test that expects a unique-job conflict pins the timestamp the uniqueness check reads,
+giving both inserts the same instant. Check: `CredoSnowplow.ObanUniqueConflictWithoutPinnedTime`.
+
+Bad:
+
+```elixir
+test "a second sync for the same account conflicts" do
+  {:ok, _first} = Oban.insert(MyApp.SyncWorker.new(%{account_id: 1}))
+  {:ok, second} = Oban.insert(MyApp.SyncWorker.new(%{account_id: 1}))
+  assert second.conflict?
+end
+```
+
+Good:
+
+```elixir
+test "a second sync for the same account conflicts" do
+  at = MyApp.Clock.utc_now()
+  {:ok, _first} = Oban.insert(pinned_job(%{account_id: 1}, at))
+  {:ok, second} = Oban.insert(pinned_job(%{account_id: 1}, at))
+  assert second.conflict?
+end
+
+defp pinned_job(args, at) do
+  args
+  |> MyApp.SyncWorker.new()
+  |> Ecto.Changeset.put_change(:inserted_at, at)
+end
+```
+
+## Shared rows and database locks
+
+With the Ecto SQL sandbox, every test runs inside a transaction that is rolled back when the test
+ends. Postgres holds row locks, unique-index locks and table locks until that rollback. When two
+async tests touch the same key or table, one waits for the other to finish. The wait shows up as a
+timeout (`57014`, query canceled) or a deadlock (`40P01`), on a test that did nothing wrong.
+
+### Keep full seeds out of async tests
+
+**Symptom.** Unrelated async tests time out (`57014`) whenever the seed smoke test runs.
+
+**Cause.** Full seeds write fixed unique keys inside the async test's open transaction, so every
+concurrent writer of those keys waits until that test ends.
+
+**Rule.** Full seeds run only in a file with `async: false`. Check: `CredoSnowplow.SeedsInAsyncTest`.
+
+Bad:
+
+```elixir
+defmodule MyApp.SeedsTest do
+  use MyApp.DataCase, async: true
+
+  test "seeds run" do
+    assert :ok = MyApp.Seeds.run()
+  end
+end
+```
+
+Good:
+
+```elixir
+defmodule MyApp.SeedsTest do
+  use MyApp.DataCase, async: false
+
+  test "seeds run" do
+    assert :ok = MyApp.Seeds.run()
+  end
+end
+```
+
+### Keep schema changes and table locks out of async tests
+
+**Symptom.** Tests on one table time out (`57014`) or deadlock (`40P01`) while a specific file runs.
+
+**Cause.** `ALTER TABLE`, `TRUNCATE`, `LOCK TABLE`, `DROP` and similar take table-wide locks that
+the sandbox holds until the test rolls back.
+
+**Rule.** Schema and table-lock SQL is not allowed in `async: true` files. Delete only the rows the
+test owns, or move the test to a sync file. Check: `CredoSnowplow.DdlInAsyncTest`.
+
+Bad:
+
+```elixir
+setup do
+  Repo.query!("TRUNCATE events")
+  :ok
+end
+```
+
+Good:
+
+```elixir
+setup %{account: account} do
+  Repo.delete_all(from e in Event, where: e.account_id == ^account.id)
+  :ok
+end
+```
+
+### Derive advisory lock keys from the record
+
+**Symptom.** Tests of unrelated records time out (`57014`) on the same `SELECT pg_advisory_xact_lock`.
+
+**Cause.** A transaction-level advisory lock is held until the transaction ends, which in a sandbox
+test is the end of the test. With a constant key, every concurrent test serializes on it.
+
+**Rule.** `pg_advisory_xact_lock` takes a key derived from the record it protects, never a
+constant. Check: `CredoSnowplow.ConstantAdvisoryLock`.
+
+Bad:
+
+```elixir
+Repo.query!("SELECT pg_advisory_xact_lock(42)")
+```
+
+Good:
+
+```elixir
+Repo.query!("SELECT pg_advisory_xact_lock($1)", [:erlang.phash2({:invoice, invoice.id})])
+```
+
+### Commit outside the sandbox only through a cleanup helper
+
+**Symptom.** A test that counts a whole table sees extra rows, depending on which tests ran first.
+
+**Cause.** Race tests commit rows outside the sandbox (with `Ecto.Adapters.SQL.Sandbox.unboxed_run/2`)
+so two processes can see them. Those rows outlive the test.
+
+**Rule.** Commit outside the sandbox only through one helper that records what it committed and
+deletes it when the test ends. Check: `CredoSnowplow.NoRawUnboxedRun`.
+
+Bad:
+
+```elixir
+account = Ecto.Adapters.SQL.Sandbox.unboxed_run(Repo, fn -> Repo.insert!(%Account{name: "race"}) end)
+```
+
+Good:
+
+```elixir
+account = MyApp.RaceHelpers.commit!(fn -> Repo.insert!(%Account{name: "race"}) end)
+```
+
+### Never reuse a literal unique value across async files
+
+**Symptom.** A test that inserts a user sometimes takes seconds or times out (`57014`).
+
+**Cause.** Two async files insert the same email, subdomain or slug into a uniquely indexed column.
+The second insert waits on the unique index until the first test's transaction ends.
+
+**Rule.** Values for unique columns are generated per test, never literals shared across files.
+Check: `CredoSnowplow.CrossFileHardcodedUniqueValue`.
+
+Bad:
+
+```elixir
+user = insert(:user, email: "bob@example.com")
+```
+
+Good:
+
+```elixir
+user = insert(:user, email: "user#{System.unique_integer([:positive])}@example.com")
+```
+
+### Never insert a fixed id in an async test
+
+**Symptom.** Same as above, on the primary key.
+
+**Cause.** Two async tests insert a row with the same fixed id, and the second waits for the first.
+
+**Rule.** An async test lets the database assign ids. Check: `CredoSnowplow.HardcodedIdInsertInAsyncTest`.
+
+Bad:
+
+```elixir
+plan = Repo.insert!(%Plan{id: 1, name: "basic"})
+```
+
+Good:
+
+```elixir
+plan = Repo.insert!(%Plan{name: "basic"})
+```
+
+### Never fold a unique integer into a small range
+
+**Symptom.** Unique constraint errors or lock waits on values that were meant to be unique.
+
+**Cause.** `rem(System.unique_integer(), n)` turns a unique counter into a small range, and values
+in a small range collide across concurrent tests.
+
+**Rule.** Use the unique integer as it is. If a column needs a bounded value, do not make it unique
+in tests. Check: `CredoSnowplow.RemOfUniqueInteger`.
+
+Bad:
+
+```elixir
+code = "SCH-#{rem(System.unique_integer([:positive]), 1000)}"
+```
+
+Good:
+
+```elixir
+code = "SCH-#{System.unique_integer([:positive])}"
+```
+
+### Seed shared catalog rows once
+
+**Symptom.** Lock waits or unique errors on reference data such as countries, plans or roles.
+
+**Cause.** Two async files both miss a catalog row and both insert the same key inside their
+transactions.
+
+**Rule.** Shared catalog rows are seeded once, before the suite, outside the sandbox (in
+`test/test_helper.exs`, before the sandbox goes into manual mode). Tests only read them; no
+get-or-insert. Check: `CredoSnowplow.GetOrInsertCatalogRow`.
+
+Bad:
+
+```elixir
+country = Repo.get_by(Country, code: "US") || Repo.insert!(%Country{code: "US"})
+```
+
+Good:
+
+```elixir
+country = Repo.get_by!(Country, code: "US")
+```
+
+### Leave sandbox checkout and mode to the case template
+
+**Symptom.** Ownership errors (`cannot find ownership process`) or lock waits in tests that use the
+database from more than one process.
+
+**Cause.** An async test checks out the connection itself or switches the sandbox to shared mode.
+Shared mode is global, so concurrent tests end up on one connection.
+
+**Rule.** An async file never calls `Sandbox.checkout/2` or `Sandbox.mode/2`; its case template
+does. Other processes get access through `Sandbox.allow/3` or the `$callers` chain. Check: `CredoSnowplow.SandboxModeInAsyncTest`.
+
+Bad:
+
+```elixir
+setup do
+  :ok = Ecto.Adapters.SQL.Sandbox.checkout(Repo)
+  Ecto.Adapters.SQL.Sandbox.mode(Repo, {:shared, self()})
+  :ok
+end
+```
+
+Good:
+
+```elixir
+use MyApp.DataCase, async: true
+```
+
+### Run background work under a supervisor
+
+**Symptom.** `DBConnection.Error: owner #PID<...> exited` after a test has finished, sometimes
+failing the next test.
+
+**Cause.** `Task.start/1` or `spawn/1` starts work no one waits for. It keeps using the database
+after the test, which owned the connection, has exited.
+
+**Rule.** No `Task.start` or `spawn`. Background work runs under a task supervisor, and tests wait
+for its children through one drain helper before they end. Check: `CredoSnowplow.NoBareTaskStart`.
+
+Bad:
+
+```elixir
+Task.start(fn -> Mailer.deliver(email) end)
+```
+
+Good:
+
+```elixir
+Task.Supervisor.start_child(MyApp.TaskSupervisor, fn -> Mailer.deliver(email) end)
+```
+
+## Assertions that match by accident
+
+A short string turns up inside a random token, an id or a timestamp.
+
+### Never refute a short literal against a whole page
+
+**Symptom.** `refute html =~ "Bob"` fails once in a few hundred runs. So does
+`refute inspect(result) =~ "42"`.
+
+**Cause.** Three letters appear by chance in a CSRF or session token, and a short number in an id
+or a timestamp. Rendered pages, inspected structs, email bodies and logs are full of both.
+
+**Rule.** Never refute a short word or short number against a whole rendered page, inspected term,
+email body or log. Refute a specific element, or a value long and distinctive enough not to occur
+by chance. Check: `CredoSnowplow.RefuteShortLiteralMatch`.
+
+Bad:
+
+```elixir
+refute render(view) =~ "Bob"
+```
+
+Good:
+
+```elixir
+refute has_element?(view, "#member-#{bob.id}")
+```
+
+## LiveView waits and background work
+
+The test looks before the page has finished its work.
+
+### Wait for async work through one checked helper
+
+**Symptom.** A test fails on a loaded CI runner because the async section had not loaded yet, or
+passes although the async work crashed.
+
+**Cause.** `render_async/2` waits for `ExUnit`'s `assert_receive_timeout` by default (100 ms unless
+configured). It returns whatever is rendered, including the failed branch of an
+`assign_async/3` result.
+
+**Rule.** Wait for async assigns through one project helper (for example `render_async!/2`; it is
+not part of `Phoenix.LiveViewTest`) that waits at least a second and fails when the async work
+failed. Check: `CredoSnowplow.UncheckedRenderAsync`.
+
+Bad:
+
+```elixir
+{:ok, view, _html} = live(conn, ~p"/reports")
+assert render_async(view) =~ "Total"
+```
+
+Good:
+
+```elixir
+{:ok, view, _html} = live(conn, ~p"/reports")
+assert render_async!(view) =~ "Total"
+```
+
+### Never wait less than one second
+
+**Symptom.** `assert_receive`, `assert_redirect` or `assert_patch` fails on a loaded runner and
+passes on a rerun.
+
+**Cause.** These wait `assert_receive_timeout`, 100 ms by default, or an explicit short timeout. A
+loaded runner takes longer.
+
+**Rule.** No timeout under 1,000 ms on `assert_receive`, `assert_redirect`, `assert_patch` or
+`render_async`. Raise the default in `test/test_helper.exs` with
+`ExUnit.start(assert_receive_timeout: 1_000)`. Check: `CredoSnowplow.ShortBarrierTimeout`.
+
+Bad:
+
+```elixir
+assert_receive {:export_ready, _path}, 200
+```
+
+Good:
+
+```elixir
+assert_receive {:export_ready, _path}, 1_000
+```
+
+### Wait for a confirmed action before reading its effects
+
+**Symptom.** After submitting a confirm dialog, the test sometimes finds no row, no audit log entry
+or no queued job.
+
+**Cause.** Submitting the confirm form returns before the action, its audit log and its redirect
+have run.
+
+**Rule.** After submitting a confirm form, wait on a barrier (the redirect, a broadcast, or
+`render_async`) before reading the database or the job queue. Check: `CredoSnowplow.ConfirmFormWithoutBarrier`.
+
+Bad:
+
+```elixir
+view |> form("#confirm-archive") |> render_submit()
+assert Repo.get!(Project, project.id).archived
+```
+
+Good:
+
+```elixir
+view |> form("#confirm-archive") |> render_submit()
+assert_redirect(view, ~p"/projects")
+assert Repo.get!(Project, project.id).archived
+```
+
+### Assert the patch the page pushes
+
+**Symptom.** `assert_patch` passes even when the page never patched.
+
+**Cause.** `render_patch/2` leaves its own patch message in the test's mailbox, so the next
+`assert_patch` matches the patch the test just sent.
+
+**Rule.** After `render_patch/2`, assert on the rendered result, not with `assert_patch`. Use
+`assert_patch` only after an event that makes the page itself push a patch. Check: `CredoSnowplow.AssertPatchAfterRenderPatch`.
+
+Bad:
+
+```elixir
+render_patch(view, ~p"/items?page=2")
+assert_patch(view, ~p"/items?page=2")
+```
+
+Good:
+
+```elixir
+view |> element("a", "Next") |> render_click()
+assert_patch(view, ~p"/items?page=2")
+```
+
+### Never start a bare task in a LiveView
+
+**Symptom.** A test passes, and a later test fails, or a real external service gets a call from CI.
+
+**Cause.** A LiveView started a bare `Task` that outlived the test, lost its mocks with it and
+reached the real service.
+
+**Rule.** LiveViews run background work with `start_async/3` or `assign_async/3`, never a bare
+`Task`. Tests can then wait for it with `render_async`. Check: `CredoSnowplow.NoBareTaskInLiveView`.
+
+Bad:
+
+```elixir
+def handle_event("invite", %{"emails" => emails}, socket) do
+  Task.start(fn -> Invites.send_all(emails) end)
+  {:noreply, socket}
+end
+```
+
+Good:
+
+```elixir
+def handle_event("invite", %{"emails" => emails}, socket) do
+  {:noreply, start_async(socket, :invite, fn -> Invites.send_all(emails) end)}
+end
+
+def handle_async(:invite, {:ok, sent}, socket) do
+  {:noreply, assign(socket, :sent, sent)}
+end
+```
+
+### Wait on the event, never sleep
+
+**Symptom.** A test with `Process.sleep(500)` fails on a loaded runner.
+
+**Cause.** A sleep assumes the work finishes in N milliseconds. Sometimes it does not.
+
+**Rule.** No sleeps in tests. Wait on the thing that finishes: a message, a broadcast, a monitor, a
+redirect or `render_async`. Check: `CredoSnowplow.NoSleepInTests`.
+
+Bad:
+
+```elixir
+Exports.start(account)
+Process.sleep(500)
+assert Repo.get_by!(Export, account_id: account.id).status == :done
+```
+
+Good:
+
+```elixir
+Phoenix.PubSub.subscribe(MyApp.PubSub, "exports:#{account.id}")
+Exports.start(account)
+assert_receive {:export_done, _export}, 1_000
+assert Repo.get_by!(Export, account_id: account.id).status == :done
+```
+
+## Ordering and randomness
+
+The same data comes back in a different order, or the test data changes on every run.
+
+### Break ties when ordering by a timestamp
+
+**Symptom.** "The latest row" is sometimes the wrong one.
+
+**Cause.** Rows written in the same second (or microsecond) have no defined order between them.
+
+**Rule.** An `order_by` on a timestamp alone gets a tie-breaker such as the id. Check: `CredoSnowplow.OrderByWithoutTieBreaker`.
+
+Bad:
+
+```elixir
+from e in Event, order_by: [desc: e.inserted_at], limit: 1
+```
+
+Good:
+
+```elixir
+from e in Event, order_by: [desc: e.inserted_at, desc: e.id], limit: 1
+```
+
+### Sort dates with their module
+
+**Symptom.** A sorted list of dates puts January 31 after February 1.
+
+**Cause.** `Enum.sort/1` compares `Date` and `DateTime` structs as plain maps, field by field in
+key order, so the day is compared before the month.
+
+**Rule.** Sort dates and datetimes with their module (`Enum.sort(dates, Date)`,
+`Enum.sort_by(list, & &1.at, DateTime)`). A hand-written sorter calls `compare/2`, `before?/2` or
+`after?/2`. Check: `CredoSnowplow.StructTermSort`.
+
+Bad:
+
+```elixir
+Enum.sort_by(invoices, & &1.due_on)
+```
+
+Good:
+
+```elixir
+Enum.sort_by(invoices, & &1.due_on, Date)
+```
+
+### Order inside SQL aggregates
+
+**Symptom.** An aggregated list comes back in a different order between runs.
+
+**Cause.** `array_agg`, `string_agg` and `json_agg` return elements in whatever order the query
+plan produced them.
+
+**Rule.** Every `array_agg`, `string_agg` and `json_agg` has an `ORDER BY` inside the call.
+Check: `CredoSnowplow.ArrayAggWithoutOrder`.
+
+Bad:
+
+```elixir
+select: {t.id, fragment("array_agg(?)", m.name)}
+```
+
+Good:
+
+```elixir
+select: {t.id, fragment("array_agg(? ORDER BY ?, ?)", m.name, m.name, m.id)}
+```
+
+### Never pick a row by position from an unordered query
+
+**Symptom.** "The second row" is sometimes a different row.
+
+**Cause.** A query without `ORDER BY` returns rows in no defined order.
+
+**Rule.** A test that picks a row by position orders the query first, by time and then by id.
+A lint check cannot spot this reliably; catch it in review.
+
+Bad:
+
+```elixir
+[_first, second | _rest] = Repo.all(from a in AuditLog, where: a.account_id == ^account.id)
+assert second.action == "archived"
+```
+
+Good:
+
+```elixir
+query = from a in AuditLog, where: a.account_id == ^account.id, order_by: [asc: a.inserted_at, asc: a.id]
+[_first, second | _rest] = Repo.all(query)
+assert second.action == "archived"
+```
+
+### Keep factories deterministic
+
+**Symptom.** A test fails on one seed and passes on the next, and the failure is about data the
+test never set.
+
+**Cause.** A factory picks a value at random, so the code takes a different branch on each run.
+
+**Rule.** Factories and test support modules set fixed defaults. A test that needs another value
+passes it explicitly. Check: `CredoSnowplow.NoRandomFactoryValues`.
+
+Bad:
+
+```elixir
+def subscription_factory do
+  %Subscription{status: Enum.random([:active, :paused, :cancelled])}
+end
+```
+
+Good:
+
+```elixir
+def subscription_factory do
+  %Subscription{status: :active}
+end
+```
+
+### Pin the seed of any random pick in a test
+
+**Symptom.** A failure cannot be reproduced, even with the same `--seed`.
+
+**Cause.** ExUnit seeds `:rand` in each test from the run seed, so `Enum.random/1` in the test
+process replays with `--seed`. Values from `:crypto`, from other processes or from `setup_all` do
+not, and seeded picks still change with every new seed.
+
+**Rule.** A test does not pick data at random unless it pins the seed in the test itself. Prefer
+one explicit test per case. Check: `CredoSnowplow.UnseededRandomInTest`.
+
+Bad:
+
+```elixir
+test "charges any payment method" do
+  method = Enum.random([:card, :bank_transfer])
+  assert {:ok, _charge} = Billing.charge(insert(:invoice), method)
+end
+```
+
+Good:
+
+```elixir
+test "charges a card" do
+  assert {:ok, _charge} = Billing.charge(insert(:invoice), :card)
+end
+
+test "charges a bank transfer" do
+  assert {:ok, _charge} = Billing.charge(insert(:invoice), :bank_transfer)
+end
+```
+
+## Global state
+
+One test changes something global, and another test, running beside it or after it, sees the
+change.
+
+### Never assert an empty or exact log capture in async tests
+
+**Symptom.** `assert capture_log(fun) == ""` fails when another test logs at the same time.
+
+**Cause.** In `async: true` modules, `ExUnit.CaptureLog` may also capture messages from other
+tests.
+
+**Rule.** In async files, never assert that a capture is empty or holds exactly N lines. Match a
+message distinctive to this test with `=~`. Check: `CredoSnowplow.EmptyCaptureWithAsync`.
+
+Bad:
+
+```elixir
+assert capture_log(fn -> Billing.charge(invoice) end) == ""
+```
+
+Good:
+
+```elixir
+refute capture_log(fn -> Billing.charge(invoice) end) =~ "charge failed for invoice #{invoice.id}"
+```
+
+### Never change the global log level
+
+**Symptom.** Log captures in other tests come back empty, or unrelated tests flood the output.
+
+**Cause.** `Logger.configure(level: ...)` changes the level for the whole VM. ExUnit documents the
+behaviour of log capture as undetermined when async tests change the Logger level.
+
+**Rule.** `Logger.configure(level: ...)` is not allowed in tests. Use
+`Logger.put_process_level(self(), level)` to quiet the test process (it can only raise the level),
+or `Logger.put_module_level/2` in a sync file and delete it in `on_exit`. Check: `CredoSnowplow.GlobalLoggerLevel`.
+
+Bad:
+
+```elixir
+setup do
+  Logger.configure(level: :debug)
+  :ok
+end
+```
+
+Good:
+
+```elixir
+setup do
+  Logger.put_module_level(MyApp.Billing, :debug)
+  on_exit(fn -> Logger.delete_module_level(MyApp.Billing) end)
+  :ok
+end
+```
+
+### Replace module-swapping mocks with Mox
+
+**Symptom.** A crash in the mock library while restoring a module, often only under `--cover`.
+
+**Cause.** `Mock` and `:meck` replace a module for every process in the VM. A late caller from
+another test hits the replacement or crashes the restore.
+
+**Rule.** No new use of `Mock`, `with_mock`, `test_with_mock` or `:meck`. Put a behaviour in front
+of the dependency and mock it with Mox. Check: `CredoSnowplow.NoNewMockImport`.
+
+Bad:
+
+```elixir
+with_mock HTTPClient, get: fn _url -> {:ok, %{status: 200}} end do
+  assert {:ok, _rates} = Rates.fetch()
+end
+```
+
+Good:
+
+```elixir
+expect(MyApp.HTTPClientMock, :get, fn _url -> {:ok, %{status: 200}} end)
+assert {:ok, _rates} = Rates.fetch()
+```
+
+### Never write global state in async files
+
+**Symptom.** A test fails only when a specific other file runs at the same time.
+
+**Cause.** An async test writes application env, system env, `:persistent_term` or a registered
+name, and every concurrent test sees it.
+
+**Rule.** No writes to global state in `async: true` files. Pass the value in as an argument or an
+option, or move the test to a sync file that restores it. Check: `CredoSnowplow.GlobalStateWithAsync`.
+
+Bad:
+
+```elixir
+Application.put_env(:my_app, :strict_mode, true)
+assert {:error, :invalid} = Orders.place(cart)
+```
+
+Good:
+
+```elixir
+assert {:error, :invalid} = Orders.place(cart, strict_mode: true)
+```
+
+### Restore every environment write after the test
+
+**Symptom.** A test fails only when it runs after a specific file in seed order.
+
+**Cause.** A sync file sets application or system env and never puts it back.
+
+**Rule.** A sync file that writes application or system env restores the previous value in
+`on_exit`, deleting the key when it was unset. Check: `CredoSnowplow.EnvWriteWithoutRestore`.
+
+Bad:
+
+```elixir
+setup do
+  Application.put_env(:my_app, :strict_mode, true)
+  :ok
+end
+```
+
+Good:
+
+```elixir
+setup do
+  previous = Application.fetch_env(:my_app, :strict_mode)
+  Application.put_env(:my_app, :strict_mode, true)
+  on_exit(fn -> restore_env(:my_app, :strict_mode, previous) end)
+  :ok
+end
+
+defp restore_env(app, key, {:ok, value}), do: Application.put_env(app, key, value)
+defp restore_env(app, key, :error), do: Application.delete_env(app, key)
+```
+
+### Set the Mix shell only through a restoring helper
+
+**Symptom.** Mix task tests in later files print to the terminal, or wait for messages that never
+come.
+
+**Cause.** `Mix.shell/1` is global. A file set it to `Mix.Shell.Process` and never put it back.
+
+**Rule.** Set the Mix shell only through one helper that restores the previous shell in `on_exit`.
+Check: `CredoSnowplow.MixShellOutsideHelper`.
+
+Bad:
+
+```elixir
+setup do
+  Mix.shell(Mix.Shell.Process)
+  :ok
+end
+```
+
+Good:
+
+```elixir
+setup do
+  previous = Mix.shell()
+  Mix.shell(Mix.Shell.Process)
+  on_exit(fn -> Mix.shell(previous) end)
+  :ok
+end
+```
+
+### Choose Mox and Req.Test modes from the test context
+
+**Symptom.** Mox or `Req.Test` expectations leak into, or are missing from, tests in another file.
+
+**Cause.** A file switched Mox or `Req.Test` to global (shared) mode and never put private mode
+back. Global mode cannot be used with `async: true`.
+
+**Rule.** Use `setup :set_mox_from_context` and `setup {Req.Test, :set_req_test_from_context}`
+instead of setting global mode by hand. Give other processes access with `Mox.allow/3` or
+`Req.Test.allow/3`. A file that does set global mode restores private mode through one helper.
+Check: `CredoSnowplow.MoxGlobalWithoutCleanup`.
+
+Bad:
+
+```elixir
+setup :set_mox_global
+```
+
+Good:
+
+```elixir
+setup :set_mox_from_context
+setup :verify_on_exit!
+```
+
+### Keep the database and feature flags out of exit callbacks
+
+**Symptom.** Ownership errors from inside `on_exit`, or resets that silently do nothing.
+
+**Cause.** `on_exit` callbacks run in a separate process after the test process has exited. The
+sandbox connection was owned by the test process and is gone. The resets were dead code anyway:
+the sandbox rolls back every database write, including feature flags stored in the database.
+
+**Rule.** No database or feature-flag calls in `on_exit`, in any test file, sync included. The
+commit-outside-the-sandbox helper is the one exception, since it does not use the sandbox
+connection. Check: `CredoSnowplow.OnExitDb`.
+
+Bad:
+
+```elixir
+setup do
+  FeatureFlags.enable(:new_checkout)
+  on_exit(fn -> FeatureFlags.disable(:new_checkout) end)
+  :ok
+end
+```
+
+Good:
+
+```elixir
+setup do
+  FeatureFlags.enable(:new_checkout)
+  :ok
+end
+```
+
+## Skipped and quarantined tests
+
+A skipped test never runs again, so nobody learns when it is fixed or when it rots.
+
+### Write the test or delete it
+
+**Symptom.** The test list reads as coverage, but some entries have no body or cover removed code.
+
+**Cause.** Empty and dead tests sit behind skip or `:not_implemented` tags. A `test/1` with only a
+name always fails and is tagged `:not_implemented`, so projects exclude that tag and forget it.
+
+**Rule.** A test without a body is rejected. Write it or delete it. Check: `CredoSnowplow.EmptyOrUnimplementedTest`.
+
+Bad:
+
+```elixir
+test "refunds a partial payment"
+```
+
+Good:
+
+```elixir
+test "refunds a partial payment" do
+  payment = insert(:payment, amount: 1_000)
+  assert {:ok, refund} = Payments.refund(payment, 400)
+  assert refund.amount == 400
+end
+```
+
+### Quarantine with a ticket instead of skipping
+
+**Symptom.** Tests skipped as "flaky" stay skipped for good, although each had a plain cause.
+
+**Cause.** A skip tag costs nothing and records nothing.
+
+**Rule.** Skip tags are not allowed. "Flaky" is not a reason: fix the cause from this guide. A test
+that must be parked gets `@tag quarantine: "TICKET-123"`, the ticket naming the cause, and nothing
+else. `test/test_helper.exs` excludes the tag with `ExUnit.start(exclude: [:quarantine])`.
+Check: `CredoSnowplow.SkipTagRequiresTicket`. Suggested check, not shipped: `FlakySkipReason`.
+
+Bad:
+
+```elixir
+@tag :skip
+test "syncs the calendar" do
+  assert {:ok, _events} = Calendar.sync(account)
+end
+```
+
+Good:
+
+```elixir
+@tag quarantine: "TICKET-123"
+test "syncs the calendar" do
+  assert {:ok, _events} = Calendar.sync(account)
+end
+```
+
+### Run quarantined tests every night
+
+**Symptom.** Nobody knows whether a quarantined test still fails.
+
+**Cause.** Excluded tests never run.
+
+**Rule.** A nightly CI job runs `mix test --only quarantine` and reports each result on the test's
+ticket, so a fixed test leaves quarantine and a rotting one is seen.
+
+### Never end a LiveView test with an expectation pending
+
+**Symptom.** A Mox expectation is reported unmet in some runs, or the mock is called after the
+test ended.
+
+**Cause.** The test ended right after `live(conn, path)` mounted the page, while the work that
+satisfies the expectation was still running.
+
+**Rule.** A test that sets a Mox `expect` and mounts a LiveView waits for the expected call (a
+message from the expectation, or `render_async`) before it ends. Check: `CredoSnowplow.LiveViewEndsWithPendingExpect`.
+
+Bad:
+
+```elixir
+test "mounting sends the welcome email", %{conn: conn} do
+  expect(MyApp.MailerMock, :deliver, fn _email -> {:ok, %{}} end)
+  {:ok, _view, _html} = live(conn, ~p"/welcome")
+end
+```
+
+Good:
+
+```elixir
+test "mounting sends the welcome email", %{conn: conn} do
+  test_pid = self()
+  expect(MyApp.MailerMock, :deliver, fn email ->
+    send(test_pid, {:delivered, email})
+    {:ok, %{}}
+  end)
+  {:ok, _view, _html} = live(conn, ~p"/welcome")
+  assert_receive {:delivered, _email}, 1_000
+end
+```

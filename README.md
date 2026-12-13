@@ -1,0 +1,86 @@
+# credo_snowplow
+
+Custom [Credo](https://hexdocs.pm/credo) checks that reject known causes of flaky tests in Elixir
+projects: sleeps, wall clock reads that tests cannot freeze, partial clock stubs, shared rows in
+async tests and similar. It clears the flakes off your test suite before they pile up.
+
+Each check enforces a rule from the [flaky tests guide](https://hexdocs.pm/credo_snowplow/flaky-tests.html),
+which explains the symptom, the cause and a bad and good example for every rule.
+
+## Installation
+
+Add it next to Credo in `mix.exs`:
+
+```elixir
+{:credo_snowplow, "~> 0.1", only: [:dev, :test], runtime: false}
+```
+
+## Enable the checks
+
+Copy the `extra:` list from
+[example.credo.exs](https://github.com/piacsek/credo_snowplow/blob/main/example.credo.exs) into the
+project's `.credo.exs`, under `checks:`. Each entry already sets the files the check runs on; change
+the globs to fit the project.
+
+`CredoSnowplow.NoMocks` reads config files. Credo's default top-level `files.included` has no
+`config/`, so add `"config/"` to the top-level `files.included` of the project's `.credo.exs` for
+this check to see anything:
+
+```elixir
+files: %{included: ["lib/", "src/", "test/", "web/", "apps/*/lib/", "apps/*/src/", "apps/*/test/", "apps/*/web/", "config/"]}
+```
+
+## Configure the checks
+
+Checks that refer to project modules (a clock module, its Mox mock, a freeze helper) take params
+with `MyApp` defaults. Set them on the check's tuple:
+
+```elixir
+{CredoSnowplow.RequireFreezeClock, [files: %{included: ["test/**/*.exs"]}, clock_mock: Acme.Clock.Mock]}
+```
+
+The project lists each check's params and defaults with:
+
+```bash
+mix credo explain CredoSnowplow.RequireFreezeClock
+```
+
+## Rules for coding agents
+
+The package ships [`usage-rules.md`](https://github.com/piacsek/credo_snowplow/blob/main/usage-rules.md):
+every rule from the guide in one imperative line, for coding agents. With the
+[usage_rules](https://hex.pm/packages/usage_rules) package, list it in the `usage_rules` config of
+the project's `mix.exs`:
+
+```elixir
+usage_rules: [file: "AGENTS.md", usage_rules: [:credo_snowplow]]
+```
+
+Then sync it into the agent rules file:
+
+```bash
+mix usage_rules.sync
+```
+
+Or point an agent at it directly once the dependency is fetched:
+
+```text
+deps/credo_snowplow/usage-rules.md
+```
+
+## Development
+
+```bash
+mix deps.get
+mix format --check-formatted
+mix compile --warnings-as-errors
+mix credo --strict
+mix test
+```
+
+`test/example_credo_test.exs` fails when a check is missing from `example.credo.exs`, is out of
+alphabetical order there, has no file scope or has no test file.
+
+## License
+
+MIT. See [LICENSE](https://github.com/piacsek/credo_snowplow/blob/main/LICENSE).

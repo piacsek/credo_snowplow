@@ -1,0 +1,113 @@
+defmodule CredoSnowplow.UncheckedRenderAsync do
+  use Credo.Check,
+    base_priority: :high,
+    category: :warning,
+    exit_status: 3,
+    param_defaults: [render_async_helper: :render_async!],
+    explanations: [
+      check: """
+      Wait on async LiveView work with a checked project helper (by default
+      `render_async!/2`), not with a plain `render_async/2`.
+
+      The checked helper is not part of `Phoenix.LiveViewTest`: it is a project
+      helper that waits longer than `render_async/2` and raises when the async
+      work crashed.
+
+      Plain `render_async/2` has two problems:
+
+        * It waits `assert_receive_timeout` (100ms unless the project configures
+          it). Database-heavy `assign_async/3` or `start_async/3` work on a loaded
+          CI runner can take longer, and the test fails with "expected async
+          processes to finish".
+        * LiveView catches exceptions raised inside the task and parks them on the
+          assign as `%AsyncResult{failed: reason}`. Nothing re-raises them, so a
+          crash or a `Mox.UnexpectedCallError` never reaches ExUnit and the test
+          passes or fails on the wrong signal.
+
+      A checked helper waits a few seconds, prints the LiveView's state when it
+      times out, and re-raises a failed `AsyncResult` as the original error.
+
+      Every local call is reported, including `view |> render_async` and
+      `&render_async/1`. A call on an element (`view |> element(...) |>
+      render_async()`) is left alone, because the checked helper only takes a view.
+
+      A test that means to leave a failure in place, one asserting the failure
+      path itself, calls `Phoenix.LiveViewTest.render_async/2` explicitly. This
+      check ignores the qualified call.
+
+      Guide: https://hexdocs.pm/credo_snowplow/flaky-tests.html#wait-for-async-work-through-one-checked-helper
+      """,
+      params: [
+        render_async_helper: "The name of the project helper that waits on async work and raises its failures."
+      ]
+    ]
+
+  @unchecked_call :render_async
+
+  def run(%SourceFile{} = source_file, params \\ []) do
+    issue_meta = IssueMeta.for(source_file, params)
+    checked_call = Params.get(params, :render_async_helper, __MODULE__)
+
+    source_file
+    |> SourceFile.ast()
+    |> unchecked_call_lines()
+    |> Enum.map(&issue(issue_meta, &1, checked_call))
+  end
+
+  defp unchecked_call_lines(ast) do
+    ast
+    |> Macro.prewalk([], &collect/2)
+    |> elem(1)
+    |> Enum.reverse()
+  end
+
+  defp collect({:|>, meta, [left, {@unchecked_call, _call_meta, _args}]} = node, acc) do
+    if element?(left) do
+      {{:|>, meta, [left, :element_call]}, acc}
+    else
+      {node, acc}
+    end
+  end
+
+  defp collect({@unchecked_call, _meta, [first | _rest]} = node, acc) do
+    if element?(first) do
+      {:element_call, acc}
+    else
+      {node, [line(node) | acc]}
+    end
+  end
+
+  defp collect({@unchecked_call, _meta, args} = node, acc) when is_list(args) or is_nil(args) do
+    {node, [line(node) | acc]}
+  end
+
+  defp collect(node, acc) do
+    {node, acc}
+  end
+
+  defp element?({:element, _meta, args}) when is_list(args) do
+    true
+  end
+
+  defp element?({:|>, _meta, [_left, right]}) do
+    element?(right)
+  end
+
+  defp element?(_node) do
+    false
+  end
+
+  defp line({_call, meta, _args}) do
+    meta[:line]
+  end
+
+  defp issue(issue_meta, line_no, checked_call) do
+    format_issue(
+      issue_meta,
+      line_no: line_no,
+      message:
+        "Use `#{checked_call}`: plain `#{@unchecked_call}` waits only the assert_receive timeout " <>
+          "and swallows async task failures"
+    )
+  end
+end

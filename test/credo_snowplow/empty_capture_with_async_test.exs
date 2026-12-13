@@ -1,0 +1,204 @@
+defmodule CredoSnowplow.EmptyCaptureWithAsyncTest do
+  use Credo.Test.Case
+
+  alias CredoSnowplow.EmptyCaptureWithAsync
+
+  test "reports an inline capture_log compared to an empty string in an async file" do
+    assert [issue] =
+             """
+             defmodule EmptyCaptureTest do
+               use ExUnit.Case, async: true
+               import ExUnit.CaptureLog
+
+               test "logs nothing" do
+                 assert capture_log(fn -> :ok end) == ""
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(EmptyCaptureWithAsync)
+
+    assert issue.check == EmptyCaptureWithAsync
+    assert issue.category == :warning
+    assert issue.line_no == 6
+  end
+
+  test "reports a fully qualified capture_log with the empty string first" do
+    assert [%Credo.Issue{check: EmptyCaptureWithAsync}] =
+             """
+             defmodule EmptyCaptureTest do
+               use ExUnit.Case, async: true
+
+               test "logs nothing" do
+                 assert "" == ExUnit.CaptureLog.capture_log(fn -> :ok end)
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(EmptyCaptureWithAsync)
+  end
+
+  test "reports a variable bound from capture_log" do
+    assert [issue] =
+             """
+             defmodule EmptyCaptureTest do
+               use ExUnit.Case, async: true
+
+               test "logs nothing" do
+                 log = capture_log(fn -> :ok end)
+                 assert log == ""
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(EmptyCaptureWithAsync)
+
+    assert issue.check == EmptyCaptureWithAsync
+    assert issue.line_no == 6
+  end
+
+  test "reports the log half of with_log" do
+    assert [%Credo.Issue{check: EmptyCaptureWithAsync}] =
+             """
+             defmodule EmptyCaptureTest do
+               use ExUnit.Case, async: true
+
+               test "logs nothing" do
+                 {:ok, log} = ExUnit.CaptureLog.with_log(fn -> :ok end)
+                 assert log == ""
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(EmptyCaptureWithAsync)
+  end
+
+  test "reports refute != on a capture" do
+    assert [%Credo.Issue{check: EmptyCaptureWithAsync}] =
+             """
+             defmodule EmptyCaptureTest do
+               use ExUnit.Case, async: true
+
+               test "logs nothing" do
+                 refute capture_log(fn -> :ok end) != ""
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(EmptyCaptureWithAsync)
+  end
+
+  test "reports capture_io on stderr" do
+    assert [%Credo.Issue{check: EmptyCaptureWithAsync}] =
+             """
+             defmodule EmptyCaptureTest do
+               use ExUnit.Case, async: true
+
+               test "warns nothing" do
+                 assert capture_io(:stderr, fn -> :ok end) == ""
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(EmptyCaptureWithAsync)
+  end
+
+  test "reports a line count of a captured log" do
+    assert [%Credo.Issue{check: EmptyCaptureWithAsync}] =
+             """
+             defmodule EmptyCaptureTest do
+               use ExUnit.Case, async: true
+
+               test "logs once" do
+                 log = capture_log(fn -> :ok end)
+                 assert length(String.split(log, "\\n", trim: true)) == 1
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(EmptyCaptureWithAsync)
+  end
+
+  test "reports a single-line match on a piped split of a captured log" do
+    assert [%Credo.Issue{check: EmptyCaptureWithAsync}] =
+             """
+             defmodule EmptyCaptureTest do
+               use ExUnit.Case, async: true
+
+               test "logs once" do
+                 log = capture_log(fn -> :ok end)
+                 assert [_line] = log |> String.split("\\n", trim: true)
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(EmptyCaptureWithAsync)
+  end
+
+  test "does not report plain capture_io, which only sees the test's own group leader" do
+    """
+    defmodule EmptyCaptureTest do
+      use ExUnit.Case, async: true
+
+      test "prints nothing" do
+        assert capture_io(fn -> :ok end) == ""
+      end
+    end
+    """
+    |> to_source_file()
+    |> run_check(EmptyCaptureWithAsync)
+    |> refute_issues()
+  end
+
+  test "does not report a variable of the same name bound in another test" do
+    """
+    defmodule EmptyCaptureTest do
+      use ExUnit.Case, async: true
+
+      test "captures" do
+        log = capture_log(fn -> :ok end)
+        assert log =~ "ok"
+      end
+
+      test "builds a string" do
+        log = Enum.join([])
+        assert log == ""
+      end
+    end
+    """
+    |> to_source_file()
+    |> run_check(EmptyCaptureWithAsync)
+    |> refute_issues()
+  end
+
+  test "does not report a capture matched against the test's own text" do
+    """
+    defmodule EmptyCaptureTest do
+      use ExUnit.Case, async: true
+
+      test "logs the id" do
+        log = capture_log(fn -> :ok end)
+        refute log =~ "job 42 failed"
+      end
+    end
+    """
+    |> to_source_file()
+    |> run_check(EmptyCaptureWithAsync)
+    |> refute_issues()
+  end
+
+  test "does not report an empty capture in a sync file" do
+    """
+    defmodule EmptyCaptureTest do
+      use ExUnit.Case, async: false
+
+      test "logs nothing" do
+        assert capture_log(fn -> :ok end) == ""
+      end
+    end
+    """
+    |> to_source_file()
+    |> run_check(EmptyCaptureWithAsync)
+    |> refute_issues()
+  end
+end
