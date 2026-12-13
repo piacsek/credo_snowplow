@@ -42,9 +42,10 @@ mix credo info --verbose | grep -c CredoSnowplow
 
 It prints the number of checks in `example.credo.exs` (46 in this version), and 0 when none run.
 
-`CredoSnowplow.NoMocks` reads config files. Credo's default top-level `files.included` has no
-`config/`, so add `"config/"` to the top-level `files.included` of the project's `.credo.exs` for
-this check to see anything:
+`CredoSnowplow.NoMocks` reads config files, and Credo's default `files.included` has no `config/`.
+For this check to see anything, set `files:` inside the config map of the project's `.credo.exs`,
+next to `name:` and `checks:` (not inside `checks:` and not next to `configs:`). Add the key when
+the file has none, as in a copy of the example:
 
 ```elixir
 files: %{included: ["lib/", "src/", "test/", "web/", "apps/*/lib/", "apps/*/src/", "apps/*/test/", "apps/*/web/", "config/"]}
