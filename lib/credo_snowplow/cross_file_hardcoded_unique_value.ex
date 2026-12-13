@@ -21,10 +21,10 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
       A literal is fine inside one file, because its tests run one after another, and in
       sync files, because they run after the async phase. This check reports a literal for a
       configured unique column that two or more async test files insert into the same table,
-      through a factory insert (`insert`, `insert_list`), a `build` or `params_for` that ends
-      up inside an insert, a struct passed to `Repo.insert`, or a param map. Any UUID or
-      integer id counts too (a negative id as well: it avoids the sequence, not another
-      file). Let the factory sequence generate the value, interpolate
+      through any factory (`insert`, `insert_list`, `params_for` and friends), a `build` that
+      reaches an insert in the same test body, a struct passed to `Repo.insert`, or a param
+      map. Any UUID or integer id counts too (a negative id as well: it avoids the sequence,
+      not another file). Let the factory sequence generate the value, interpolate
       `System.unique_integer([:positive])` or `Ecto.UUID.generate()`, or give each file its
       own value.
 
@@ -53,7 +53,8 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
   alias CredoSnowplow.AsyncTestFile
 
   @insert_factory_calls [:insert, :insert!, :insert_list]
-  @factory_calls @insert_factory_calls ++ [:build, :build_list, :params_for, :string_params_for]
+  @build_calls [:build, :build_list]
+  @factory_calls @insert_factory_calls ++ @build_calls ++ [:params_for, :string_params_for]
   @list_calls [:insert_list, :build_list]
   @repo_insert_calls [:insert, :insert!, :insert_or_update, :insert_or_update!]
   @insert_calls Enum.uniq(@insert_factory_calls ++ @repo_insert_calls)
@@ -126,13 +127,15 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
 
     if AsyncTestFile.async_true?(ast) do
       attributes = module_attributes(ast)
+      inserted_builds = inserted_builds(ast)
 
       ast
       |> Macro.traverse(
         {0, []},
         fn node, {depth, acc} ->
           call = unpipe(node)
-          occurrences = node_occurrences(call, depth > 0, attributes, config)
+          inserted? = depth > 0 or MapSet.member?(inserted_builds, call)
+          occurrences = node_occurrences(call, inserted?, attributes, config)
           {skip_struct_fields(call), {depth + insert_depth(call), occurrences ++ acc}}
         end,
         fn node, {depth, acc} -> {node, {depth - insert_depth(node), acc}} end
@@ -151,6 +154,59 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
 
   defp unpipe(node) do
     node
+  end
+
+  defp inserted_builds(ast) do
+    ast
+    |> Macro.prewalk(MapSet.new(), fn
+      {:__block__, _, exprs} = node, acc -> {node, block_inserted_builds(exprs, acc)}
+      node, acc -> {node, acc}
+    end)
+    |> elem(1)
+  end
+
+  defp block_inserted_builds([], acc) do
+    acc
+  end
+
+  defp block_inserted_builds([{:=, _, [{var, _, context}, value]} | rest], acc)
+       when is_atom(var) and is_atom(context) do
+    call = unpipe(value)
+
+    if build_call?(call) and inserts_variable?(rest, var) do
+      block_inserted_builds(rest, MapSet.put(acc, call))
+    else
+      block_inserted_builds(rest, acc)
+    end
+  end
+
+  defp block_inserted_builds([_expr | rest], acc) do
+    block_inserted_builds(rest, acc)
+  end
+
+  defp build_call?({call, _meta, args}) when is_list(args) do
+    call_name(call) in @build_calls
+  end
+
+  defp build_call?(_node) do
+    false
+  end
+
+  defp inserts_variable?(exprs, var) do
+    exprs
+    |> Macro.prewalk(false, fn node, found? ->
+      call = unpipe(node)
+      {call, found? or inserts_variable_call?(call, var)}
+    end)
+    |> elem(1)
+  end
+
+  defp inserts_variable_call?({call, _meta, args}, var) when is_list(args) do
+    call_name(call) in @insert_calls and Enum.any?(args, &match?({^var, _, context} when is_atom(context), &1))
+  end
+
+  defp inserts_variable_call?(_node, _var) do
+    false
   end
 
   defp insert_depth({call, _meta, args}) when is_list(args) do
@@ -176,10 +232,10 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
   defp node_occurrences({call, meta, args}, inserted?, attributes, config) when is_list(args) do
     name = call_name(call)
 
-    if name in @insert_calls or inserted? do
-      call_occurrences(name, args, meta, attributes, config)
-    else
+    if name in @build_calls and not inserted? do
       []
+    else
+      call_occurrences(name, args, meta, attributes, config)
     end
   end
 

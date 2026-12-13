@@ -231,11 +231,62 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
     )
   end
 
-  test "does not report params_for and string_params_for" do
+  test "reports params_for passed to a create function" do
+    create = "{:ok, _} = Accounts.create_user(params_for(:user, email: \"alice@example.com\"))"
+
+    assert [_first, _second] =
+             run_on([
+               {"test/a_test.exs", async_file(create)},
+               {"test/b_test.exs", async_file(create)}
+             ])
+  end
+
+  test "reports params_for posted to a controller" do
+    request = "post(conn, \"/users\", user: params_for(:user, email: \"alice@example.com\"))"
+
+    assert [_first, _second] =
+             run_on([
+               {"test/a_test.exs", async_file(request)},
+               {"test/b_test.exs", async_file(request)}
+             ])
+  end
+
+  test "reports string_params_for submitted through a form" do
+    submit =
+      "view |> form(\"#f\", user: string_params_for(:user, email: \"alice@example.com\")) |> render_submit()"
+
+    assert [_first, _second] =
+             run_on([
+               {"test/a_test.exs", async_file(submit)},
+               {"test/b_test.exs", async_file(submit)}
+             ])
+  end
+
+  test "reports a build bound to a variable and inserted later in the same body" do
+    inserted = "user = build(:user, email: \"alice@example.com\")\nRepo.insert!(user)"
+
+    assert [_first, _second] =
+             run_on([
+               {"test/a_test.exs", async_file(inserted)},
+               {"test/b_test.exs", async_file(inserted)}
+             ])
+  end
+
+  test "reports a build bound to a variable and piped into insert later in the same body" do
+    inserted = "user = build(:user, email: \"alice@example.com\")\nuser |> Repo.insert!()"
+
+    assert [_first, _second] =
+             run_on([
+               {"test/a_test.exs", async_file(inserted)},
+               {"test/b_test.exs", async_file(inserted)}
+             ])
+  end
+
+  test "does not report a build bound to a variable that is never inserted" do
     refute_issues(
       run_on([
-        {"test/a_test.exs", async_file("params_for(:user, email: \"alice@example.com\")")},
-        {"test/b_test.exs", async_file("string_params_for(:user, email: \"alice@example.com\")")}
+        {"test/a_test.exs", async_file("user = build(:user, email: \"alice@example.com\")\nrender(user)")},
+        {"test/b_test.exs", async_file("user = build(:user, email: \"alice@example.com\")\nrender(user)")}
       ])
     )
   end
