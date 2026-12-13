@@ -22,7 +22,6 @@
           {CredoSnowplow.MixShellOutsideHelper, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.MixedFrozenClock, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.MockWithAsync, [files: %{included: ["test/**/*.exs"]}]},
-          {CredoSnowplow.MoxGlobalWithoutCleanup, [files: %{included: ["test/"]}]},
           {CredoSnowplow.MoxWithoutVerification, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.NoBareTaskInLiveView, [files: %{included: ["lib/"]}]},
           {CredoSnowplow.NoBareTaskStart, [files: %{included: ["lib/"]}]},
