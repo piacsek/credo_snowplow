@@ -108,4 +108,21 @@ defmodule CredoSnowplow.ConstantAdvisoryLockTest do
     |> run_check(ConstantAdvisoryLock)
     |> refute_issues()
   end
+
+  test "reports a constant key passed to a configured repo aliased with as:" do
+    assert [issue] =
+             """
+             defmodule SomeContext do
+               alias MyApp.Repo.Primary, as: DB
+
+               def sync do
+                 DB.query!("SELECT pg_advisory_xact_lock(42)")
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(ConstantAdvisoryLock, repo_modules: [MyApp.Repo.Primary])
+
+    assert issue.line_no == 5
+  end
 end

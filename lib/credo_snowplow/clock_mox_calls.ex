@@ -1,4 +1,6 @@
 defmodule CredoSnowplow.ClockMoxCalls do
+  alias CredoSnowplow.ModuleRef
+
   @mox_functions [:stub, :expect, :stub_with]
 
   def collect(ast, clock_mock) do
@@ -80,10 +82,8 @@ defmodule CredoSnowplow.ClockMoxCalls do
 
   def alias_of?({:__aliases__, _, parts}, module) do
     segments = module |> Module.split() |> Enum.map(&String.to_atom/1)
-    written = length(parts)
 
-    written >= min_segments(segments) and written <= length(segments) and
-      Enum.take(segments, -written) == parts
+    length(parts) >= min_segments(segments) and ModuleRef.suffix?(parts, segments)
   end
 
   def alias_of?(_node, _module) do

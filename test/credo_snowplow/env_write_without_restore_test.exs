@@ -993,4 +993,23 @@ defmodule CredoSnowplow.EnvWriteWithoutRestoreTest do
 
     assert issue.line_no == 5
   end
+
+  test "does not report a file that references a listed helper through a multi-alias" do
+    """
+    defmodule SomeTest do
+      use ExUnit.Case
+
+      alias Acme.{EnvHelper}
+
+      setup {EnvHelper, :with_env}
+
+      test "sets env" do
+        Application.put_env(:my_app, :key, 1)
+      end
+    end
+    """
+    |> to_source_file()
+    |> run_check(EnvWriteWithoutRestore, restoring_helpers: [Acme.EnvHelper])
+    |> refute_issues()
+  end
 end

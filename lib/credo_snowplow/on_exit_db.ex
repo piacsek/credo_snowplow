@@ -4,7 +4,9 @@ defmodule CredoSnowplow.OnExitDb do
     category: :warning,
     exit_status: 3,
     param_defaults: [
-      db_aliases: [:Repo, :FunWithFlags, :SQL],
+      repo_modules: [MyApp.Repo],
+      flag_module: FunWithFlags,
+      db_aliases: [:SQL],
       db_imports: [:insert, :insert!, :insert_list, :insert_pair],
       commit_helper_module: MyApp.CommitHelpers,
       commit_helpers: [:committed]
@@ -33,7 +35,9 @@ defmodule CredoSnowplow.OnExitDb do
       Guide: https://hexdocs.pm/credo_snowplow/flaky-tests.html#keep-the-database-and-feature-flags-out-of-exit-callbacks
       """,
       params: [
-        db_aliases: "Last alias segments of modules whose calls touch the database, such as `:Repo`.",
+        repo_modules: "The Ecto repos whose calls touch the database.",
+        flag_module: "The feature-flag module whose calls touch the database.",
+        db_aliases: "Last alias segments of other modules whose calls touch the database, such as `:SQL`.",
         db_imports: "Imported fixture functions that write to the database, such as `:insert`.",
         commit_helper_module:
           "The module whose helpers commit rows outside the sandbox and clean them up; " <>
@@ -44,18 +48,22 @@ defmodule CredoSnowplow.OnExitDb do
       ]
     ]
 
+  alias CredoSnowplow.ModuleRef
+
   def run(%SourceFile{} = source_file, params \\ []) do
     issue_meta = IssueMeta.for(source_file, params)
+    ast = SourceFile.ast(source_file)
 
     config = %{
+      db_modules: [Params.get(params, :flag_module, __MODULE__) | Params.get(params, :repo_modules, __MODULE__)],
+      file_aliases: ModuleRef.aliases(ast),
       db_aliases: Params.get(params, :db_aliases, __MODULE__),
       db_imports: Params.get(params, :db_imports, __MODULE__),
       helper_alias: helper_alias(params),
       committing_calls: [:unboxed_run | Params.get(params, :commit_helpers, __MODULE__)]
     }
 
-    source_file
-    |> SourceFile.ast()
+    ast
     |> db_touching_on_exit_lines(config)
     |> Enum.map(&db_in_on_exit_issue(issue_meta, &1))
   end
@@ -99,8 +107,8 @@ defmodule CredoSnowplow.OnExitDb do
     |> Enum.uniq()
   end
 
-  defp db_node?({:__aliases__, _, aliases}, config) do
-    List.last(aliases) in config.db_aliases
+  defp db_node?({:__aliases__, _, aliases} = node, config) do
+    List.last(aliases) in config.db_aliases or ModuleRef.refers_to_any?(node, config.db_modules, config.file_aliases)
   end
 
   defp db_node?({name, _, call_args}, config) when is_atom(name) and is_list(call_args) do

@@ -3,6 +3,7 @@ defmodule CredoSnowplow.DdlInAsyncTest do
     base_priority: :high,
     category: :warning,
     exit_status: 3,
+    param_defaults: [repo_modules: [MyApp.Repo]],
     explanations: [
       check: """
       Schema and table-lock SQL (`ALTER TABLE`, `TRUNCATE`, `LOCK TABLE`, `CREATE/DROP`
@@ -20,10 +21,14 @@ defmodule CredoSnowplow.DdlInAsyncTest do
       itself. SQL built in a helper, a module attribute or lib code is not checked.
 
       Guide: https://hexdocs.pm/credo_snowplow/flaky-tests.html#keep-schema-changes-and-table-locks-out-of-async-tests
-      """
+      """,
+      params: [
+        repo_modules: "The Ecto repos whose `query` and `query!` calls are checked."
+      ]
     ]
 
   alias CredoSnowplow.AsyncTestFile
+  alias CredoSnowplow.ModuleRef
 
   @ddl ~r/\A\s*(TRUNCATE|ALTER\s+TABLE|CREATE\s+(OR\s+REPLACE\s+)?(UNIQUE\s+)?(TRIGGER|FUNCTION|INDEX|TABLE)|DROP\s+(TRIGGER|TABLE|INDEX|CONSTRAINT|FUNCTION)|LOCK\b|REFRESH\s+MATERIALIZED|VACUUM|REINDEX)/i
   @query_funs [:query, :query!]
@@ -33,17 +38,19 @@ defmodule CredoSnowplow.DdlInAsyncTest do
     ast = SourceFile.ast(source_file)
 
     if AsyncTestFile.async_true?(ast) do
+      repos = {Params.get(params, :repo_modules, __MODULE__), ModuleRef.aliases(ast)}
+
       ast
-      |> ddl_query_lines()
+      |> ddl_query_lines(repos)
       |> Enum.map(&ddl_issue(issue_meta, &1))
     else
       []
     end
   end
 
-  defp ddl_query_lines(ast) do
+  defp ddl_query_lines(ast, repos) do
     ast
-    |> Macro.prewalk([], fn node, acc -> {node, ddl_query_line(sql_argument(node), acc)} end)
+    |> Macro.prewalk([], fn node, acc -> {node, ddl_query_line(sql_argument(node, repos), acc)} end)
     |> elem(1)
     |> Enum.reverse()
   end
@@ -60,10 +67,10 @@ defmodule CredoSnowplow.DdlInAsyncTest do
     acc
   end
 
-  defp sql_argument({{:., _, [{:__aliases__, _, aliases}, fun]}, meta, args})
+  defp sql_argument({{:., _, [{:__aliases__, _, aliases} = module, fun]}, meta, args}, {repos, file_aliases})
        when fun in @query_funs and is_list(args) do
     cond do
-      List.last(aliases) == :Repo and args != [] ->
+      args != [] and ModuleRef.refers_to_any?(module, repos, file_aliases) ->
         {:ok, Keyword.get(meta, :line, 1), hd(args)}
 
       List.last(aliases) == :SQL and length(args) >= 2 ->
@@ -74,7 +81,7 @@ defmodule CredoSnowplow.DdlInAsyncTest do
     end
   end
 
-  defp sql_argument(_node) do
+  defp sql_argument(_node, _repos) do
     :error
   end
 

@@ -32,7 +32,7 @@ files: %{included: ["lib/", "src/", "test/", "web/", "apps/*/lib/", "apps/*/src/
 
 ## Configure the checks
 
-Checks that refer to project modules (a clock module, its Mox mock, a freeze helper) take params
+Checks that refer to project modules (the repo, a clock module, its Mox mock, a freeze helper) take params
 with `MyApp` defaults. Set them on the check's tuple:
 
 ```elixir

@@ -191,4 +191,23 @@ defmodule CredoSnowplow.DdlInAsyncTestTest do
     |> run_check(DdlInAsyncTest)
     |> refute_issues()
   end
+
+  test "reports DDL passed to a configured repo with a nested name" do
+    assert [issue] =
+             """
+             defmodule SomeTest do
+               use MyApp.DataCase, async: true
+
+               alias MyApp.Repo.Primary
+
+               test "truncates" do
+                 Primary.query!("TRUNCATE posts")
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(DdlInAsyncTest, repo_modules: [MyApp.Repo.Primary])
+
+    assert issue.line_no == 7
+  end
 end

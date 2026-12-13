@@ -146,4 +146,23 @@ defmodule CredoSnowplow.FunWithFlagsWriteWithAsyncTest do
       |> refute_issues()
     end
   end
+
+  test "reports a flag write through an as: alias of the flag module" do
+    assert [issue] =
+             """
+             defmodule SomeTest do
+               use ExUnit.Case, async: true
+
+               alias FunWithFlags, as: Flags
+
+               test "enables" do
+                 Flags.enable(:some_flag)
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(FunWithFlagsWriteWithAsync)
+
+    assert issue.line_no == 7
+  end
 end

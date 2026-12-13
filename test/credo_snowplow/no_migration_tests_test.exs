@@ -293,4 +293,23 @@ defmodule CredoSnowplow.NoMigrationTestsTest do
     |> run_check(NoMigrationTests)
     |> refute_issues()
   end
+
+  test "it reports a migration module of a repo aliased with as:" do
+    assert [issue] =
+             """
+             defmodule SomeTest do
+               use MyApp.DataCase
+
+               alias MyApp.Repo, as: DB
+
+               test "up" do
+                 DB.Migrations.AddThing.up()
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(NoMigrationTests)
+
+    assert issue.line_no == 7
+  end
 end
