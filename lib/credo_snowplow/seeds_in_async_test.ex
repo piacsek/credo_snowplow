@@ -29,6 +29,9 @@ defmodule CredoSnowplow.SeedsInAsyncTest do
       ]
     ]
 
+  use CredoSnowplow.Helpers.RequiredParams,
+    together: [seeds_module: {:module, Acme.Seeds}, seed_function: {:function, :seed!}]
+
   alias CredoSnowplow.Helpers.AsyncTestFile
 
   @seeds_script ~r{priv/repo[^/]*/seeds\.exs$}

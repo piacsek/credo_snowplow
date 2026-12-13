@@ -39,6 +39,8 @@ defmodule CredoSnowplow.WallClockWithFreezeClock do
       ]
     ]
 
+  use CredoSnowplow.Helpers.RequiredParams, required: [freeze_helper: {:function, :freeze_clock!}]
+
   @wall_clock [
     {:DateTime, :utc_now},
     {:Date, :utc_today},

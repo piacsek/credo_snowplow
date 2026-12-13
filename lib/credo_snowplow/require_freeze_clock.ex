@@ -41,6 +41,8 @@ defmodule CredoSnowplow.RequireFreezeClock do
       ]
     ]
 
+  use CredoSnowplow.Helpers.RequiredParams, required: [clock_mock: {:module, Acme.Clock.Mock}]
+
   alias CredoSnowplow.Helpers.ClockMoxCalls
 
   def run(%SourceFile{} = source_file, params \\ []) do

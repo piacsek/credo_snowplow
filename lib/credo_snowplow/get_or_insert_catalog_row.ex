@@ -29,6 +29,8 @@ defmodule CredoSnowplow.GetOrInsertCatalogRow do
       ]
     ]
 
+  use CredoSnowplow.Helpers.RequiredParams, required: [catalog_schemas: {:module_list, [Acme.Role]}]
+
   @writers [:insert, :insert!, :build]
 
   def run(%SourceFile{} = source_file, params \\ []) do

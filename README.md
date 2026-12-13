@@ -19,16 +19,18 @@ which explains the symptom, the cause and a bad and good example for every rule.
    mix deps.get
    ```
 
-2. Print the 46 check entries, ready to paste:
+2. Print the check entries. The example enables 41 checks and leaves five disabled until you
+   supply the [required options](#required-options).
 
    ```bash
-   grep -o "{CredoSnowplow.*}" deps/credo_snowplow/example.credo.exs | sed 's/$/,/'
+   grep -o '^ *{CredoSnowplow\..*}' deps/credo_snowplow/example.credo.exs | sed 's/$/,/'
    ```
 
-3. Open the project's `.credo.exs` and paste them on the line right after `enabled: [`, above the
-   entries that are already there:
+3. In `.credo.exs`, add the plugin alongside `checks:` (or append it to the existing `plugins:`
+   list). Paste the entries immediately after `enabled: [`, above the existing checks.
 
    ```elixir
+   plugins: [{CredoSnowplow.Plugin, []}],
    checks: %{
      enabled: [
        {CredoSnowplow.ArrayAggWithoutOrder, [files: %{included: ["lib/"]}]},
@@ -42,13 +44,13 @@ which explains the symptom, the cause and a bad and good example for every rule.
 
 4. [Configure the checks](#configure-the-checks) with the project's modules and helpers.
 
-5. Confirm that all 46 run:
+5. Confirm how many checks are enabled.
 
    ```bash
    mix credo info --verbose | grep -c CredoSnowplow
    ```
 
-   It prints `46`, and `0` when none run.
+   It prints `41` for the example, `46` with every check enabled, and `0` when none run.
 
 6. Run Credo:
 
@@ -80,9 +82,38 @@ mix credo explain CredoSnowplow.NoSleepInTests
   ```
 
 - `checks:` in `.credo.exs` is a plain list, or a map without `enabled:`: paste the entries from
-  step 2 into that list, or into an `extra:` list in that map.
+  step 2 into that list, or into an `extra:` list in that map. Add the plugin as in step 3.
 - The test files are not under `test/` or the code is not under `lib/` (an umbrella, for example):
   each entry sets the files its check runs on, so change those globs to fit the project.
+
+### Required options
+
+`CredoSnowplow.Plugin` reports all missing or invalid required options together and stops Credo
+with a nonzero exit status before analysis, even when no files match. Only enabled checks need
+configuration. Existing setups without the plugin get a configuration finding when an invalid
+check runs. Add the plugin to validate the whole configuration up front.
+
+For each check below, replace `false` with an options list containing the file scope and the
+required setting. Use the project's own modules and functions. Module names are validated
+without loading the module, so mocks defined only in test support are allowed.
+
+| Check | Required setting |
+| --- | --- |
+| `GetOrInsertCatalogRow` | `catalog_schemas` must be a non-empty list of schema modules. |
+| `MixedFrozenClock`, `PassthroughClockStub`, `RequireFreezeClock` | `clock_mock` must be the clock mock module. |
+| `WallClockWithFreezeClock` | `freeze_helper` must be a function name atom. |
+
+```elixir
+{CredoSnowplow.GetOrInsertCatalogRow, [files: %{included: ["test/**/*.exs"]}, catalog_schemas: [Acme.Role]]},
+{CredoSnowplow.MixedFrozenClock, [files: %{included: ["test/**/*.exs"]}, clock_mock: Acme.Clock.Mock]},
+{CredoSnowplow.WallClockWithFreezeClock, [files: %{included: ["test/**/*.exs"]}, freeze_helper: :freeze_clock!]},
+```
+
+Some optional settings extend detection. For `SeedsInAsyncTest`, supply both `seeds_module`
+and `seed_function` or omit both. For `NoRawUnboxedRun` and `SandboxModeInAsyncTest`, supply
+`commit_helper_module` and a non-empty `commit_helpers` list together or omit both. Generic
+detection still runs without these pairs. Settings that only customize advice, such as
+`clock_module` in `NoWallClockInFactories`, are optional.
 
 ### Config files
 
@@ -218,8 +249,8 @@ mix test
 ```
 
 `test/example_credo_test.exs` fails when a check is missing from `example.credo.exs`, is out of
-alphabetical order there, has no file scope or has no test file. It also fails when a module that is
-not a check lives outside the `CredoSnowplow.Helpers` namespace or is not hidden from the docs.
+alphabetical order there, lacks a file scope while enabled or has no test file. It also checks the
+example configuration and keeps internal helpers under `CredoSnowplow.Helpers` and hidden from docs.
 
 ## License
 

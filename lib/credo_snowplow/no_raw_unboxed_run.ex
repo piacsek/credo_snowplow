@@ -39,6 +39,9 @@ defmodule CredoSnowplow.NoRawUnboxedRun do
       ]
     ]
 
+  use CredoSnowplow.Helpers.RequiredParams,
+    together: [commit_helper_module: {:module, Acme.DB}, commit_helpers: {:function_list, [:committed]}]
+
   def run(%SourceFile{} = source_file, params \\ []) do
     issue_meta = IssueMeta.for(source_file, params)
     ast = SourceFile.ast(source_file)
