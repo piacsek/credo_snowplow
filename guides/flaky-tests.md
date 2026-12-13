@@ -1085,36 +1085,48 @@ end
 
 ### Choose Mox and Req.Test modes from the test context
 
-**Symptom.** Mox or `Req.Test` expectations leak into, or are missing from, tests in another file.
+**Symptom.** A Mox or `Req.Test` stub raises in the test that runs after a global-mode test,
+saying the mock is in global (shared) mode.
 
-**Cause.** A file switched Mox or `Req.Test` to global (shared) mode and never put private mode
-back. Global mode cannot be used with `async: true`.
+**Cause.** A file switched Mox or `Req.Test` to global (shared) mode. Both go back to private mode
+when the test process that set it exits, but `Req.Test`, and Mox on nimble_ownership before 1.0.3,
+only do so once they process that exit, so the next test can start while the mode is still global.
+Global mode cannot be used with `async: true`.
 
-**Rule.** Use `setup :set_mox_from_context` and `setup {Req.Test, :set_req_test_from_context}`
-instead of setting global mode by hand. Give other processes access with `Mox.allow/3` or
-`Req.Test.allow/3`. A file that does set global mode restores private mode through one helper.
-Check: `CredoSnowplow.MoxGlobalWithoutCleanup`.
+**Rule.** Keep nimble_ownership at 1.0.3 or later, so Mox is back in private mode before the next
+test can call it. `Req.Test` ships its own copy of that code without the fix, so a brief window
+remains; it did not show up in 15,000 tries, and a test that sets shared mode can close it by
+setting private mode again in `on_exit`. Use `setup :set_mox_from_context` and
+`setup {Req.Test, :set_req_test_from_context}`, which pick private mode in `async: true` files.
+Give other processes access with `Mox.allow/3` or `Req.Test.allow/3`.
 
-Bad:
-
-```elixir
-setup :set_mox_global
+```bash
+mix deps.update nimble_ownership
 ```
 
-Good:
+`mix.lock` then pins nimble_ownership at 1.0.3 or later.
 
 ```elixir
 setup :set_mox_from_context
 setup :verify_on_exit!
 ```
 
+```elixir
+setup do
+  Req.Test.set_req_test_to_shared()
+  on_exit(fn -> Req.Test.set_req_test_to_private() end)
+end
+```
+
 ### Keep the database and feature flags out of exit callbacks
 
 **Symptom.** Ownership errors from inside `on_exit`, or resets that silently do nothing.
 
-**Cause.** `on_exit` callbacks run in a separate process after the test process has exited. The
-sandbox connection was owned by the test process and is gone. The resets were dead code anyway:
-the sandbox rolls back every database write, including feature flags stored in the database.
+**Cause.** `on_exit` callbacks run in a separate process after the test process has exited. In an
+async file that process has no sandbox allowance, so a database call raises
+`DBConnection.OwnershipError`. In a sync file with a shared sandbox owner the call can go through.
+The resets were dead code anyway: the sandbox rolls back every database write, including feature
+flags stored in the database.
 
 **Rule.** No database or feature-flag calls in `on_exit`, in any test file, sync included. The
 commit-outside-the-sandbox helper is the one exception, since it does not use the sandbox
