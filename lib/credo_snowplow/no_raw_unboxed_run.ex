@@ -1,4 +1,6 @@
 defmodule CredoSnowplow.NoRawUnboxedRun do
+  alias CredoSnowplow.Helpers.ModuleRef
+
   use Credo.Check,
     base_priority: :high,
     category: :warning,
@@ -36,8 +38,6 @@ defmodule CredoSnowplow.NoRawUnboxedRun do
             "The first one is named in messages."
       ]
     ]
-
-  alias CredoSnowplow.Helpers.ModuleRef
 
   def run(%SourceFile{} = source_file, params \\ []) do
     issue_meta = IssueMeta.for(source_file, params)

@@ -1,4 +1,6 @@
 defmodule CredoSnowplow.WallClockWithFreezeClock do
+  alias CredoSnowplow.Helpers.ModuleRef
+
   use Credo.Check,
     base_priority: :high,
     category: :warning,
@@ -36,8 +38,6 @@ defmodule CredoSnowplow.WallClockWithFreezeClock do
         freeze_helper_module: "The module that defines the freeze helper."
       ]
     ]
-
-  alias CredoSnowplow.Helpers.ModuleRef
 
   @wall_clock [
     {:DateTime, :utc_now},
