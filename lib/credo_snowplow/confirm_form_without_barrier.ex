@@ -107,7 +107,7 @@ defmodule CredoSnowplow.ConfirmFormWithoutBarrier do
       |> elem(1)
       |> Enum.reject(fn {name, _body} -> is_nil(name) end)
 
-    empty = %{submits: [], barriers: [], config: config}
+    empty = %{submits: [], barriers: [], form_vars: [], config: config}
     direct = classify(bodies, empty)
 
     classify(bodies, direct)
@@ -133,6 +133,7 @@ defmodule CredoSnowplow.ConfirmFormWithoutBarrier do
     %{
       submits: for({name, body} <- bodies, submit?(List.last(exprs(body)), helpers), uniq: true, do: name),
       barriers: for({name, body} <- bodies, barrier_helper?(body, helpers), uniq: true, do: name),
+      form_vars: [],
       config: helpers.config
     }
   end
@@ -179,14 +180,30 @@ defmodule CredoSnowplow.ConfirmFormWithoutBarrier do
 
     statements
     |> Enum.zip(nexts)
-    |> Enum.reduce(acc, fn {statement, next}, acc ->
+    |> Enum.reduce({acc, helpers}, fn {statement, next}, {acc, helpers} ->
       acc =
         statement
         |> tail_submits(helpers)
         |> Enum.reduce(acc, &check_next(&1, next, tail_allowed?, helpers, &2))
 
-      scan(statement, helpers, acc)
+      {scan(statement, helpers, acc), track_form_var(statement, helpers)}
     end)
+    |> elem(0)
+  end
+
+  defp track_form_var({:=, _meta, [{var, _var_meta, context}, value]}, helpers)
+       when is_atom(var) and is_atom(context) do
+    form_vars = List.delete(helpers.form_vars, var)
+
+    if form?(value, helpers) and not calls?(value, [:render_submit]) do
+      %{helpers | form_vars: [var | form_vars]}
+    else
+      %{helpers | form_vars: form_vars}
+    end
+  end
+
+  defp track_form_var(_statement, helpers) do
+    helpers
   end
 
   defp tail_submits(statement, helpers) do
@@ -289,11 +306,25 @@ defmodule CredoSnowplow.ConfirmFormWithoutBarrier do
   end
 
   defp submit?(expr, helpers) do
-    direct_submit?(expr, helpers.config.selector) or calls?(expr, helpers.submits)
+    (form?(expr, helpers) and calls?(expr, [:render_submit])) or calls?(expr, helpers.submits)
   end
 
-  defp direct_submit?(expr, selector) do
-    contains_selector?(expr, selector) and calls?(expr, [:render_submit])
+  defp form?(expr, helpers) do
+    contains_selector?(expr, helpers.config.selector) or contains_var?(expr, helpers.form_vars)
+  end
+
+  defp contains_var?(_expr, []) do
+    false
+  end
+
+  defp contains_var?(expr, vars) do
+    expr
+    |> Macro.prewalk(false, fn
+      node, true -> {node, true}
+      {var, _meta, context} = node, _acc when is_atom(var) and is_atom(context) -> {node, var in vars}
+      node, acc -> {node, acc}
+    end)
+    |> elem(1)
   end
 
   defp barrier?(expr, helpers) do

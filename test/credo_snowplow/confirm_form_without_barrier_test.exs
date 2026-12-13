@@ -524,6 +524,52 @@ defmodule CredoSnowplow.ConfirmFormWithoutBarrierTest do
     assert second.line_no == 5
   end
 
+  test "reports a database read after a submit split over two statements" do
+    """
+    defmodule ConfirmTest do
+      test "confirms" do
+        form = form(view, "#confirm-dialog-form", %{})
+        render_submit(form)
+        Repo.get!(Post, post.id)
+      end
+    end
+    """
+    |> to_source_file()
+    |> run_check(ConfirmFormWithoutBarrier)
+    |> assert_issue(fn issue -> assert issue.line_no == 4 end)
+  end
+
+  test "accepts a submit split over two statements followed by a render" do
+    """
+    defmodule ConfirmTest do
+      test "confirms" do
+        form = form(view, "#confirm-dialog-form", %{})
+        render_submit(form)
+        assert render(view) =~ "deleted"
+      end
+    end
+    """
+    |> to_source_file()
+    |> run_check(ConfirmFormWithoutBarrier)
+    |> refute_issues()
+  end
+
+  test "accepts a submit of a variable rebound to another form" do
+    """
+    defmodule ConfirmTest do
+      test "confirms" do
+        form = form(view, "#confirm-dialog-form", %{})
+        form = form(view, "#other-form", %{})
+        render_submit(form)
+        Repo.get!(Post, post.id)
+      end
+    end
+    """
+    |> to_source_file()
+    |> run_check(ConfirmFormWithoutBarrier)
+    |> refute_issues()
+  end
+
   describe "with a configured form and wait helpers" do
     test "reports a database read after a submit of the configured form" do
       assert [issue] =
