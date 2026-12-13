@@ -29,7 +29,8 @@ defmodule CredoSnowplow.OrderByWithoutTieBreaker do
       order (local, `Ecto.Query.` or an alias ending in `Query`), and the
       `preload_order:` option of an association. A pinned direction
       (`{^dir, r.inserted_at}`) is still checked. A fully pinned order (`^order`) is
-      skipped.
+      skipped. Chained `order_by` calls in one pipe and repeated `order_by:` keys in
+      one `from/2` add up to one order, so a tie-breaker in a later one counts.
 
       Guide: https://hexdocs.pm/credo_snowplow/flaky-tests.html#break-ties-when-ordering-by-a-timestamp
       """
@@ -62,6 +63,24 @@ defmodule CredoSnowplow.OrderByWithoutTieBreaker do
   defp collect({definer, _meta, [{name, _, _} | body]}, acc)
        when definer in [:def, :defp] and name in @order_calls do
     {body, acc}
+  end
+
+  defp collect({:|>, meta, _args} = node, {issues, line}) do
+    line = Keyword.get(meta, :line, line)
+
+    if node |> pipe_segments() |> Enum.count(&order_by_call?/1) > 1 do
+      {drop_order_bys(node), {issues, line}}
+    else
+      {node, {issues, line}}
+    end
+  end
+
+  defp collect([_ | _] = list, acc) do
+    if Keyword.keyword?(list) and length(Keyword.get_values(list, :order_by)) > 1 do
+      {Keyword.delete(list, :order_by), acc}
+    else
+      {list, acc}
+    end
   end
 
   defp collect({key, order} = node, {issues, line}) when key in @order_keys do
@@ -99,6 +118,16 @@ defmodule CredoSnowplow.OrderByWithoutTieBreaker do
   defp collect(node, acc) do
     {node, acc}
   end
+
+  defp pipe_segments({:|>, _, [left, right]}), do: pipe_segments(left) ++ [right]
+  defp pipe_segments(head), do: [head]
+
+  defp drop_order_bys({:|>, meta, [left, right]}), do: {:|>, meta, [drop_order_bys(left), drop_order_bys(right)]}
+  defp drop_order_bys(segment), do: if(order_by_call?(segment), do: nil, else: segment)
+
+  defp order_by_call?({:order_by, _, [_ | _]}), do: true
+  defp order_by_call?({{:., _, [{:__aliases__, _, _}, :order_by]}, _, [_ | _]}), do: true
+  defp order_by_call?(_segment), do: false
 
   defp add_query_order(aliases, order, issues, line) do
     if List.last(aliases) == :Query do
