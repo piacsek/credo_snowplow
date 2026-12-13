@@ -941,4 +941,39 @@ defmodule CredoSnowplow.EnvWriteWithoutRestoreTest do
     |> run_check(EnvWriteWithoutRestore)
     |> refute_issues()
   end
+
+  test "does not report the map form of System.put_env when on_exit restores each key" do
+    """
+    defmodule SomeTest do
+      use ExUnit.Case
+
+      test "sets env" do
+        System.put_env(%{"FOO" => "1", "BAR" => "2"})
+        on_exit(fn -> System.delete_env("FOO") end)
+        on_exit(fn -> System.delete_env("BAR") end)
+      end
+    end
+    """
+    |> to_source_file()
+    |> run_check(EnvWriteWithoutRestore)
+    |> refute_issues()
+  end
+
+  test "reports the map form of System.put_env when a key is not restored" do
+    assert [issue] =
+             """
+             defmodule SomeTest do
+               use ExUnit.Case
+
+               test "sets env" do
+                 System.put_env(%{"FOO" => "1", "BAR" => "2"})
+                 on_exit(fn -> System.delete_env("FOO") end)
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(EnvWriteWithoutRestore)
+
+    assert issue.line_no == 5
+  end
 end

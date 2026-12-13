@@ -293,17 +293,13 @@ defmodule CredoSnowplow.EnvWriteWithoutRestore do
   defp walk(
          {{:., meta, [{:__aliases__, _, [module]}, fun]}, _, args} = node,
          ctx,
-         {restored, unguarded} = acc
+         acc
        ) do
     if fun in Map.get(@env_writes, module, []) do
-      target = target(module, fun, args)
-
       acc =
-        if ctx.in_restore? do
-          {restore_targets(target, ctx) ++ restored, unguarded}
-        else
-          {restored, [{meta[:line], target, ctx.unit} | unguarded]}
-        end
+        module
+        |> targets(fun, args)
+        |> Enum.reduce(acc, &record_target(&1, meta[:line], ctx, &2))
 
       walk(args, ctx, acc)
     else
@@ -327,6 +323,14 @@ defmodule CredoSnowplow.EnvWriteWithoutRestore do
 
   defp walk(node, ctx, acc) do
     walk_children(node, ctx, acc)
+  end
+
+  defp record_target(target, _line, %{in_restore?: true} = ctx, {restored, unguarded}) do
+    {restore_targets(target, ctx) ++ restored, unguarded}
+  end
+
+  defp record_target(target, line, ctx, {restored, unguarded}) do
+    {restored, [{line, target, ctx.unit} | unguarded]}
   end
 
   defp restore_fn_call(name, meta, args, ctx, {restored, unguarded}) do
@@ -376,7 +380,7 @@ defmodule CredoSnowplow.EnvWriteWithoutRestore do
       Macro.prewalk(body, [], fn
         {{:., _, [{:__aliases__, _, [module]}, fun]}, _, args} = node, acc when is_list(args) ->
           if fun in Map.get(@env_writes, module, []) do
-            {node, [target(module, fun, args) | acc]}
+            {node, targets(module, fun, args) ++ acc}
           else
             {node, acc}
           end
@@ -620,6 +624,14 @@ defmodule CredoSnowplow.EnvWriteWithoutRestore do
 
   defp fun_name(_head) do
     nil
+  end
+
+  defp targets(:System, :put_env, [{:%{}, _, pairs}]) do
+    Enum.map(pairs, fn {name, _value} -> {:System, strip(name)} end)
+  end
+
+  defp targets(module, fun, args) do
+    [target(module, fun, args)]
   end
 
   defp target(:Application, :put_all_env, [env | _]) do
