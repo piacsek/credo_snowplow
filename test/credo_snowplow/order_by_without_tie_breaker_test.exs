@@ -3,6 +3,20 @@ defmodule CredoSnowplow.OrderByWithoutTieBreakerTest do
 
   alias CredoSnowplow.OrderByWithoutTieBreaker
 
+  test "a custom date field pattern replaces the default and still respects tie-breakers" do
+    issues =
+      """
+      from(row in Row, order_by: row.deadline)
+      Row |> order_by(:inserted_at)
+      Row |> order_by([:deadline, :id])
+      Ecto.Query.last(Row, :deadline)
+      """
+      |> to_source_file()
+      |> run_check(OrderByWithoutTieBreaker, date_field_pattern: ~r/^deadline$/)
+
+    assert [%{line_no: 1, trigger: "deadline"}, %{line_no: 4, trigger: "deadline"}] = issues
+  end
+
   describe "reports a lone timestamp-like order" do
     test "in a from/2 keyword with a direction list" do
       assert [issue] =

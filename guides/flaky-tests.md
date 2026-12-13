@@ -642,8 +642,9 @@ passes on a rerun.
 **Cause.** These wait `assert_receive_timeout`, 100 ms by default, or an explicit short timeout. A
 loaded runner takes longer.
 
-**Rule.** No timeout under 1,000 ms on `assert_receive`, `assert_redirect`, `assert_patch` or
-`render_async`. Raise the default in `test/test_helper.exs` with
+**Rule.** Set a minimum timeout for `assert_receive`, `assert_redirect`, `assert_patch` and
+`render_async`. The check defaults to 1,000 ms. Adjust `min_timeout` to suit your runners.
+Raise the default in `test/test_helper.exs` with
 `ExUnit.start(assert_receive_timeout: 1_000)`. Check: `CredoSnowplow.ShortBarrierTimeout`.
 
 Bad:
