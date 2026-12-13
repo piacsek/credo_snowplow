@@ -8,7 +8,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
-- 47 Credo checks that reject known causes of flaky tests: wall clock reads, partial clock stubs,
+- 46 Credo checks that reject known causes of flaky tests: wall clock reads, partial clock stubs,
   sleeps, short timeouts, shared rows in async tests, unordered queries, global state writes and
   untracked skips.
 - `example.credo.exs` with every check scoped to the files it should run on.
