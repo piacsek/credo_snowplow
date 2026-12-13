@@ -14,6 +14,19 @@ defmodule CredoSnowplow.ExampleCredoTest do
     assert Enum.flat_map(extra, &RequiredParams.errors/1) == []
   end
 
+  test "leaves confirmation, migration and quarantine policies to consumers", %{extra: extra} do
+    retired = [
+      CredoSnowplow.ConfirmFormWithoutBarrier,
+      CredoSnowplow.NoMigrationTests,
+      CredoSnowplow.SkipTagRequiresTicket
+    ]
+
+    for check <- retired do
+      refute check in Application.spec(:credo_snowplow, :modules)
+      refute check in listed_modules(extra)
+    end
+  end
+
   test "lists every check", %{extra: extra} do
     assert check_modules() -- listed_modules(extra) == []
   end
