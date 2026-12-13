@@ -5,8 +5,9 @@ defmodule CredoSnowplow.NoMocks do
     exit_status: 3,
     explanations: [
       check: """
-      Don't reference `Mock` modules (names ending in `Mock` or `Mox`) in config files that apply outside
-      of test or dev, as it violates the principle of least surprise.
+      Don't reference `Mock` modules (modules whose last segment is `Mock` or `Mox`, such as
+      `MyApp.HTTPClient.Mock`; `MyApp.HTTPClientMock` is not reported) in config files that apply
+      outside of test or dev, as it violates the principle of least surprise.
 
       The check reports every file it runs on, so scope it with `files: %{included: [...]}` on its
       tuple. Credo's default top-level `files.included` has no `config/`, so the consuming project

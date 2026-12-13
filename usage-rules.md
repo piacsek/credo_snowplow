@@ -66,7 +66,7 @@ Sandbox transactions hold locks until the test ends, so a shared key or table ma
 - Never call `Logger.configure(level: ...)`; use `Logger.put_process_level` or a module level that `on_exit` deletes.
 - Never add `Mock`, `with_mock` or `:meck`; put a behaviour in front of the dependency and use Mox.
 - Never write application env, system env, `:persistent_term` or registered names in async files; pass the value as an argument.
-- In sync files, restore every application or system env write in `on_exit`, deleting keys that were unset.
+- In every test file, restore each application or system env write in `on_exit`, deleting keys that were unset.
 - Set `Mix.shell` only through the helper that restores the previous shell.
 - Keep nimble_ownership at 1.0.3 or later so Mox leaves global mode before the next test; after `Req.Test.set_req_test_to_shared`, set private mode again in `on_exit`.
 - Use `setup :set_mox_from_context` and `Req.Test`'s `set_req_test_from_context`.

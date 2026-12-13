@@ -981,7 +981,8 @@ end
 another test hits the replacement or crashes the restore.
 
 **Rule.** No new use of `Mock`, `with_mock`, `test_with_mock` or `:meck`. Put a behaviour in front
-of the dependency and mock it with Mox. Check: `CredoSnowplow.NoNewMockImport`.
+of the dependency and mock it with Mox. Checks: `CredoSnowplow.NoNewMockImport`,
+`CredoSnowplow.MockWithAsync`.
 
 Bad:
 
@@ -1006,7 +1007,8 @@ assert {:ok, _rates} = Rates.fetch()
 name, and every concurrent test sees it.
 
 **Rule.** No writes to global state in `async: true` files. Pass the value in as an argument or an
-option, or move the test to a sync file that restores it. Check: `CredoSnowplow.GlobalStateWithAsync`.
+option, or move the test to a sync file that restores it. Checks: `CredoSnowplow.GlobalStateWithAsync`,
+`CredoSnowplow.PutEnvWithAsync`, `CredoSnowplow.FunWithFlagsWriteWithAsync`.
 
 Bad:
 
@@ -1025,10 +1027,11 @@ assert {:error, :invalid} = Orders.place(cart, strict_mode: true)
 
 **Symptom.** A test fails only when it runs after a specific file in seed order.
 
-**Cause.** A sync file sets application or system env and never puts it back.
+**Cause.** A test file sets application or system env and never puts it back.
 
-**Rule.** A sync file that writes application or system env restores the previous value in
-`on_exit`, deleting the key when it was unset. Check: `CredoSnowplow.EnvWriteWithoutRestore`.
+**Rule.** A test file that writes application or system env restores the previous value in
+`on_exit`, deleting the key when it was unset. This holds in async files too, where the write is
+also against the rule above. Check: `CredoSnowplow.EnvWriteWithoutRestore`.
 
 Bad:
 

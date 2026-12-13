@@ -49,7 +49,7 @@ defmodule CredoSnowplow.MoxWithoutVerification do
       issue_meta,
       line_no: 1,
       message:
-        "When importing Mox, you should add `setup #{@mock_verification_statement}` to ensure expectations are enforced"
+        "When importing Mox, you should add `setup :#{@mock_verification_statement}` to ensure expectations are enforced"
     )
   end
 end
