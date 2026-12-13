@@ -3,10 +3,10 @@ defmodule CredoSnowplow.ShortBarrierTimeout do
     base_priority: :high,
     category: :warning,
     exit_status: 3,
-    param_defaults: [render_async_helper: nil],
+    param_defaults: [min_timeout: 1_000, render_async_helper: nil],
     explanations: [
       check: """
-      Do not give a test barrier a timeout below 1_000 ms.
+      Do not give a test barrier a timeout below the configured minimum (1_000 ms by default).
 
       `assert_receive`, `assert_redirect`, `assert_patch`, `assert_push_event`,
       `render_async` and the project's checked render_async helper (for example
@@ -16,7 +16,7 @@ defmodule CredoSnowplow.ShortBarrierTimeout do
       arrives, so a longer wait costs nothing.
 
       Leave the timeout out to use the default (`assert_receive_timeout`, or the
-      checked helper's own default), or pass at least 1_000. Raise
+      checked helper's own default), or pass at least the minimum. Raise
       `assert_receive_timeout` in the test config if the default is too short.
 
       The check reads integer literals and integer module attributes defined in
@@ -27,24 +27,28 @@ defmodule CredoSnowplow.ShortBarrierTimeout do
       Guide: https://hexdocs.pm/credo_snowplow/flaky-tests.html#never-wait-less-than-one-second
       """,
       params: [
+        min_timeout: "Minimum explicit timeout in milliseconds, as a positive integer. The cutoff itself is allowed.",
         render_async_helper: "The name of the project helper that waits on async work and raises its failures."
       ]
     ]
 
-  @min_timeout 1_000
+  use CredoSnowplow.Helpers.RequiredParams, optional: [min_timeout: {:positive_integer, 1_000}]
+
   @last_argument_timeouts [:assert_redirect, :assert_patch, :assert_push_event, :render_async]
 
   def run(%SourceFile{} = source_file, params \\ []) do
     issue_meta = IssueMeta.for(source_file, params)
     ast = SourceFile.ast(source_file)
+    minimum = Params.get(params, :min_timeout, __MODULE__)
     attributes = integer_attributes(ast)
     timeouts = @last_argument_timeouts ++ List.wrap(Params.get(params, :render_async_helper, __MODULE__))
 
     ast
     |> Macro.prewalk([], fn node, acc -> collect(node, acc, attributes, timeouts) end)
     |> elem(1)
+    |> Enum.filter(fn {_line, timeout} -> timeout < minimum end)
     |> Enum.reverse()
-    |> Enum.map(fn {line_no, timeout} -> issue(issue_meta, line_no, timeout) end)
+    |> Enum.map(fn {line_no, timeout} -> issue(issue_meta, line_no, timeout, minimum) end)
   end
 
   defp integer_attributes(ast) do
@@ -85,12 +89,12 @@ defmodule CredoSnowplow.ShortBarrierTimeout do
   end
 
   defp report({:assert_receive, meta, [_pattern, timeout | _message]}, acc, attributes, _timeouts) do
-    add_short(acc, meta, timeout, attributes)
+    add_timeout(acc, meta, timeout, attributes)
   end
 
   defp report({call, meta, [_first, _second | _rest] = args}, acc, attributes, timeouts) do
     if call in timeouts do
-      add_short(acc, meta, List.last(args), attributes)
+      add_timeout(acc, meta, List.last(args), attributes)
     else
       acc
     end
@@ -100,9 +104,9 @@ defmodule CredoSnowplow.ShortBarrierTimeout do
     acc
   end
 
-  defp add_short(acc, meta, timeout_ast, attributes) do
+  defp add_timeout(acc, meta, timeout_ast, attributes) do
     case resolve(timeout_ast, attributes) do
-      timeout when is_integer(timeout) and timeout < @min_timeout -> [{meta[:line], timeout} | acc]
+      timeout when is_integer(timeout) -> [{meta[:line], timeout} | acc]
       _other -> acc
     end
   end
@@ -119,12 +123,11 @@ defmodule CredoSnowplow.ShortBarrierTimeout do
     nil
   end
 
-  defp issue(issue_meta, line_no, timeout) do
+  defp issue(issue_meta, line_no, timeout, minimum) do
     format_issue(
       issue_meta,
       line_no: line_no,
-      message:
-        "Barrier timeout of #{timeout} ms is below #{@min_timeout} ms; use the default or at least #{@min_timeout}"
+      message: "Barrier timeout of #{timeout} ms is below #{minimum} ms; use the default or at least #{minimum}"
     )
   end
 end

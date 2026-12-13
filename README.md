@@ -207,6 +207,34 @@ match any module whose last segment is `Repo` by default, such as `MyApp.Repo`, 
 Setting `repo_modules:` replaces that default, so a project with a second repo lists both, for example
 `repo_modules: [Repo, MyApp.ReadRepo]`, on each of them.
 
+### Thresholds and field names
+
+Set these options alongside `files:` in the corresponding check. All limits are positive
+integers. `ShortBarrierTimeout` reports explicit waits below the minimum, in milliseconds.
+`RefuteShortLiteralMatch` reports matches up to and including each character limit.
+
+| Check | Option | Default |
+| --- | --- | --- |
+| `ShortBarrierTimeout` | `min_timeout` | `1_000` ms |
+| `RefuteShortLiteralMatch` | `max_digits` | `5` digits, excluding regex boundaries |
+| `RefuteShortLiteralMatch` | `max_word_length` | `4` base64url characters |
+| `RefuteShortLiteralMatch` | `max_hex_length` | `6` lowercase hex characters |
+| `RefuteShortLiteralMatch` | `max_id_length` | `8` lowercase hex characters or dashes |
+| `OrderByWithoutTieBreaker` | `date_field_pattern` | `~r/(_at\|_on\|date\|month)$/` |
+| `StructTermSort` | `date_field_pattern` | `~r/(^date$\|^date_\|_at$\|_on$\|_date$\|_time$)/` |
+
+A literal can match several patterns. For example, lowering `max_digits` alone can still
+leave `"1234"` flagged on a rendered page because it also matches the word and hex patterns.
+
+Each `date_field_pattern` is an Elixir regex that replaces the corresponding default. For
+example, to add `deadline` while retaining the existing ordering rules, use the entry below.
+`StructTermSort` still recognizes explicit date transformations such as `DateTime.to_date/1`.
+
+```elixir
+{CredoSnowplow.OrderByWithoutTieBreaker,
+ [files: %{included: ["lib/"]}, date_field_pattern: ~r/(_at|_on|date|month|^deadline)$/]},
+```
+
 The project lists each check's params and defaults with:
 
 ```bash

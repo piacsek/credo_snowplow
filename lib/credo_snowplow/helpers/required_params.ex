@@ -36,7 +36,9 @@ defmodule CredoSnowplow.Helpers.RequiredParams do
 
   defp required(rules, params) do
     together = Keyword.get(rules, :together, [])
-    required = Keyword.get(rules, :required, [])
+    optional = Keyword.get(rules, :optional, []) ++ Keyword.get(rules, :one_of, [])
+    supplied = Enum.filter(optional, fn {key, _} -> Keyword.has_key?(params, key) end)
+    required = Keyword.get(rules, :required, []) ++ supplied
 
     if Enum.any?(together, fn {key, _} -> Keyword.has_key?(params, key) end) do
       required ++ together
@@ -69,6 +71,8 @@ defmodule CredoSnowplow.Helpers.RequiredParams do
     Regex.match?(~r/\A[a-z_][a-zA-Z_0-9]*[?!]?\z/, Atom.to_string(name))
   end
 
+  defp valid?(:positive_integer, value), do: is_integer(value) and value > 0
+  defp valid?(:regex, value), do: is_struct(value, Regex)
   defp valid?(_type, _value), do: false
 
   defp valid_list?(_type, []), do: true
@@ -77,6 +81,8 @@ defmodule CredoSnowplow.Helpers.RequiredParams do
 
   defp description(:function_list), do: "a non-empty list of function name atoms"
   defp description(:module_list), do: "a non-empty list of Elixir modules"
+  defp description(:positive_integer), do: "a positive integer"
+  defp description(:regex), do: "a regular expression"
   defp description(:module), do: "an Elixir module"
   defp description(:function), do: "a function name atom"
 end

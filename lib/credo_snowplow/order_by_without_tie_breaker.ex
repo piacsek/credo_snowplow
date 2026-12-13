@@ -3,6 +3,7 @@ defmodule CredoSnowplow.OrderByWithoutTieBreaker do
     base_priority: :high,
     category: :warning,
     exit_status: 3,
+    param_defaults: [date_field_pattern: ~r/(_at|_on|date|month)$/],
     explanations: [
       check: """
       An Ecto order whose only key is a timestamp-like field (`*_at`, `*_on`, `*date`,
@@ -33,8 +34,13 @@ defmodule CredoSnowplow.OrderByWithoutTieBreaker do
       one `from/2` add up to one order, so a tie-breaker in a later one counts.
 
       Guide: https://hexdocs.pm/credo_snowplow/flaky-tests.html#break-ties-when-ordering-by-a-timestamp
-      """
+      """,
+      params: [
+        date_field_pattern: "Regular expression replacing the default date field name pattern."
+      ]
     ]
+
+  use CredoSnowplow.Helpers.RequiredParams, optional: [date_field_pattern: {:regex, ~r/(_at|deadline)$/}]
 
   @directions [
     :asc,
@@ -46,16 +52,17 @@ defmodule CredoSnowplow.OrderByWithoutTieBreaker do
   ]
   @order_calls [:order_by, :first, :last]
   @order_keys [:order_by, :preload_order]
-  @timestamp_like ~r/(_at|_on|date|month)$/
 
   def run(%SourceFile{} = source_file, params \\ []) do
     issue_meta = IssueMeta.for(source_file, params)
+    pattern = Params.get(params, :date_field_pattern, __MODULE__)
 
     source_file
     |> SourceFile.ast()
     |> Macro.prewalk({[], 1}, &collect/2)
     |> elem(1)
     |> elem(0)
+    |> Enum.filter(fn {field, _line} -> Regex.match?(pattern, Atom.to_string(field)) end)
     |> Enum.reverse()
     |> Enum.map(fn {field, line} -> issue(issue_meta, field, line) end)
   end
@@ -84,19 +91,19 @@ defmodule CredoSnowplow.OrderByWithoutTieBreaker do
   end
 
   defp collect({key, order} = node, {issues, line}) when key in @order_keys do
-    {node, {add_lone_timestamp(order, issues, first_line(order) || line), line}}
+    {node, {add_lone_field(order, issues, first_line(order) || line), line}}
   end
 
   defp collect({name, meta, args} = node, {issues, line})
        when name in @order_calls and is_list(args) and args != [] do
     line = Keyword.get(meta, :line, line)
-    {node, {add_lone_timestamp(List.last(args), issues, line), line}}
+    {node, {add_lone_field(List.last(args), issues, line), line}}
   end
 
   defp collect({{:., _, [{:__aliases__, _, aliases}, :order_by]}, meta, args} = node, {issues, line})
        when is_list(aliases) and is_list(args) and args != [] do
     line = Keyword.get(meta, :line, line)
-    {node, {add_lone_timestamp(List.last(args), issues, line), line}}
+    {node, {add_lone_field(List.last(args), issues, line), line}}
   end
 
   defp collect({{:., _, [{:__aliases__, _, aliases}, name]}, meta, [_query, order]} = node, {issues, line})
@@ -131,18 +138,16 @@ defmodule CredoSnowplow.OrderByWithoutTieBreaker do
 
   defp add_query_order(aliases, order, issues, line) do
     if List.last(aliases) == :Query do
-      add_lone_timestamp(order, issues, line)
+      add_lone_field(order, issues, line)
     else
       issues
     end
   end
 
-  defp add_lone_timestamp(order, issues, line) do
-    with {:ok, field} <- lone_field(order),
-         true <- timestamp_like?(field) do
-      [{field, line} | issues]
-    else
-      _not_lone_timestamp -> issues
+  defp add_lone_field(order, issues, line) do
+    case lone_field(order) do
+      {:ok, field} -> [{field, line} | issues]
+      :error -> issues
     end
   end
 
@@ -182,10 +187,6 @@ defmodule CredoSnowplow.OrderByWithoutTieBreaker do
 
   defp field_name(_other) do
     :error
-  end
-
-  defp timestamp_like?(field) do
-    Regex.match?(@timestamp_like, Atom.to_string(field))
   end
 
   defp first_line(ast) do
