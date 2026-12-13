@@ -1,0 +1,82 @@
+defmodule CredoSnowplow.Helpers.RequiredParams do
+  @moduledoc false
+
+  alias Credo.Execution.ExecutionIssues
+
+  defmacro __using__(rules) do
+    quote do
+      @doc false
+      def snowplow_required_params, do: unquote(rules)
+
+      # Existing users may have configured individual tuples without the plugin.
+      # Check once per configured check in that case, even for an empty file list.
+      @impl true
+      def run_on_all_source_files(exec, files, params) do
+        case unquote(__MODULE__).errors({__MODULE__, params}) do
+          [] -> super(exec, files, params)
+          _ when is_nil(exec.checks) -> super(exec, files, params)
+          errors -> unquote(__MODULE__).report(exec, __MODULE__, errors)
+        end
+      end
+    end
+  end
+
+  def errors({_check, false}), do: []
+
+  def errors({check, params}) do
+    if Code.ensure_loaded?(check) and function_exported?(check, :snowplow_required_params, 0) do
+      for {key, {type, example}} <- required(check.snowplow_required_params(), params),
+          not valid?(type, params[key]) do
+        "#{inspect(check)} requires #{key} (#{description(type)}). Example: #{key}: #{inspect(example)}"
+      end
+    else
+      []
+    end
+  end
+
+  defp required(rules, params) do
+    together = Keyword.get(rules, :together, [])
+    required = Keyword.get(rules, :required, [])
+
+    if Enum.any?(together, fn {key, _} -> Keyword.has_key?(params, key) end) do
+      required ++ together
+    else
+      required
+    end
+  end
+
+  def report(exec, check, errors) do
+    ExecutionIssues.append(exec, %Credo.Issue{
+      check: check,
+      category: :warning,
+      priority: Credo.Priority.to_integer(:high),
+      exit_status: 1,
+      filename: ".credo.exs",
+      message: Enum.join(errors, "\n")
+    })
+
+    :ok
+  end
+
+  defp valid?(:module_list, [_ | _] = modules), do: valid_list?(:module, modules)
+  defp valid?(:function_list, [_ | _] = functions), do: valid_list?(:function, functions)
+
+  defp valid?(:module, module) when is_atom(module) do
+    Regex.match?(~r/\AElixir(\.[A-Z][a-zA-Z_0-9]*)+\z/, Atom.to_string(module))
+  end
+
+  defp valid?(:function, name) when is_atom(name) and name not in [nil, true, false] do
+    Regex.match?(~r/\A[a-z_][a-zA-Z_0-9]*[?!]?\z/, Atom.to_string(name))
+  end
+
+  defp valid?(_type, _value), do: false
+
+  defp valid_list?(_type, []), do: true
+  defp valid_list?(type, [value | rest]), do: valid?(type, value) and valid_list?(type, rest)
+  defp valid_list?(_type, _invalid), do: false
+
+  defp description(:function_list), do: "a non-empty list of function name atoms"
+  defp description(:module_list), do: "a non-empty list of Elixir modules"
+  defp description(:module), do: "an Elixir module"
+  defp description(:function), do: "a function name atom"
+end

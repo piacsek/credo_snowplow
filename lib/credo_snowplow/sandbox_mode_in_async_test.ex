@@ -34,6 +34,9 @@ defmodule CredoSnowplow.SandboxModeInAsyncTest do
       ]
     ]
 
+  use CredoSnowplow.Helpers.RequiredParams,
+    together: [commit_helper_module: {:module, Acme.DB}, commit_helpers: {:function_list, [:committed]}]
+
   alias CredoSnowplow.Helpers.AsyncTestFile
 
   def run(%SourceFile{} = source_file, params \\ []) do
