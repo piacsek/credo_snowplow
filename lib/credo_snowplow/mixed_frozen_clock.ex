@@ -31,6 +31,8 @@ defmodule CredoSnowplow.MixedFrozenClock do
       ]
     ]
 
+  use CredoSnowplow.Helpers.RequiredParams, required: [clock_mock: {:module, Acme.Clock.Mock}]
+
   alias CredoSnowplow.Helpers.ClockMoxCalls
 
   @clock_functions [:utc_now, :utc_today]

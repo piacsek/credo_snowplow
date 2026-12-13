@@ -1,0 +1,118 @@
+defmodule CredoSnowplow.ConfigValidationTest do
+  use ExUnit.Case, async: true
+
+  alias CredoSnowplow.GetOrInsertCatalogRow
+  alias CredoSnowplow.MixedFrozenClock
+  alias CredoSnowplow.NoRawUnboxedRun
+  alias CredoSnowplow.PassthroughClockStub
+  alias CredoSnowplow.RequireFreezeClock
+  alias CredoSnowplow.SandboxModeInAsyncTest
+  alias CredoSnowplow.SeedsInAsyncTest
+  alias CredoSnowplow.WallClockWithFreezeClock
+
+  @moduletag :tmp_dir
+
+  test "fails before scanning and reports all missing arguments once, even without matching files", %{tmp_dir: dir} do
+    {output, status} =
+      credo(dir, [
+        {GetOrInsertCatalogRow, [files: %{included: ["unmatched/"]}]},
+        {RequireFreezeClock, []},
+        {MixedFrozenClock, [clock_mock: nil]},
+        {PassthroughClockStub, [clock_mock: "Acme.Clock.Mock"]},
+        {WallClockWithFreezeClock, [freeze_helper: true]}
+      ])
+
+    assert status != 0
+    assert output =~ "catalog_schemas: [Acme.Role]"
+    assert output =~ "clock_mock: Acme.Clock.Mock"
+    assert output =~ "freeze_helper: :freeze_clock!"
+
+    for check <- [
+          GetOrInsertCatalogRow,
+          RequireFreezeClock,
+          MixedFrozenClock,
+          PassthroughClockStub,
+          WallClockWithFreezeClock
+        ] do
+      assert length(String.split(output, inspect(check))) == 2, output
+    end
+
+    refute output =~ "Checking"
+    refute output =~ "stacktrace"
+  end
+
+  test "rejects malformed or empty required values", %{tmp_dir: dir} do
+    for schemas <- [[], Acme.Role, [Acme.Role, nil], [:role], [:"Elixir.Bad."]] do
+      {output, status} =
+        credo(dir, [
+          {GetOrInsertCatalogRow, [catalog_schemas: schemas]},
+          {RequireFreezeClock, [clock_mock: :mock]},
+          {WallClockWithFreezeClock, [freeze_helper: Acme.Clock]}
+        ])
+
+      assert status != 0
+      assert output =~ "catalog_schemas"
+      assert output =~ "clock_mock"
+      assert output =~ "freeze_helper"
+    end
+  end
+
+  test "rejects partial or malformed optional helper pairs", %{tmp_dir: dir} do
+    {output, status} =
+      credo(dir, [
+        {SeedsInAsyncTest, [seeds_module: Acme.Seeds]},
+        {NoRawUnboxedRun, [commit_helpers: [:save!]]},
+        {SandboxModeInAsyncTest, [commit_helper_module: Acme.DB, commit_helpers: [:save!, nil]]}
+      ])
+
+    assert status != 0
+    assert output =~ "SeedsInAsyncTest requires seed_function"
+    assert output =~ "NoRawUnboxedRun requires commit_helper_module"
+    assert output =~ "SandboxModeInAsyncTest requires commit_helpers"
+  end
+
+  test "rejects an empty list of custom wrappers", %{tmp_dir: dir} do
+    {output, status} = credo(dir, [{NoRawUnboxedRun, [commit_helper_module: Acme.DB, commit_helpers: []]}])
+    assert status != 0
+    assert output =~ "commit_helpers: [:committed]"
+  end
+
+  test "allows unloaded modules and omitted optional settings, and skips disabled checks", %{tmp_dir: dir} do
+    {output, status} =
+      credo(dir, [
+        {GetOrInsertCatalogRow, [catalog_schemas: [Acme.Role]]},
+        {RequireFreezeClock, [clock_mock: Acme.TestOnly.Mock]},
+        {MixedFrozenClock, false},
+        {NoRawUnboxedRun, [commit_helper_module: Acme.DB, commit_helpers: [:save!]]},
+        {SandboxModeInAsyncTest, []},
+        {SeedsInAsyncTest, [seeds_module: Acme.Seeds, seed_function: :seed!]},
+        {WallClockWithFreezeClock, [freeze_helper: :freeze_clock!]}
+      ])
+
+    assert status == 0, output
+  end
+
+  test "valid configuration still runs generic detection", %{tmp_dir: dir} do
+    File.mkdir_p!(Path.join(dir, "test"))
+    File.write!(Path.join(dir, "test/sample_test.exs"), "Sandbox.unboxed_run(Repo, fn -> :ok end)")
+    {output, status} = credo(dir, [{NoRawUnboxedRun, []}])
+    assert status != 0
+    assert output =~ "sample_test.exs"
+  end
+
+  test "existing check tuples still fail on invalid options without the plugin", %{tmp_dir: dir} do
+    {output, status} = credo(dir, [{RequireFreezeClock, []}], [])
+    assert status != 0
+    assert output =~ "clock_mock"
+    refute output =~ "ArgumentError"
+  end
+
+  defp credo(dir, checks, plugins \\ [{CredoSnowplow.Plugin, []}]) do
+    config = %{configs: [%{name: "default", plugins: plugins, checks: %{enabled: checks}}]}
+    File.write!(Path.join(dir, ".credo.exs"), inspect(config))
+
+    paths = Path.wildcard(Path.join(Mix.Project.build_path(), "lib/*/ebin"))
+    args = Enum.flat_map(paths, &["-pa", &1]) ++ ["-e", "Credo.CLI.main([])"]
+    System.cmd("elixir", args, cd: dir, stderr_to_stdout: true, env: [{"ERL_FLAGS", "+S 2:2"}])
+  end
+end
