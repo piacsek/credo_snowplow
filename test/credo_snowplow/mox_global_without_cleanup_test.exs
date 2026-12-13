@@ -124,7 +124,7 @@ defmodule CredoSnowplow.MoxGlobalWithoutCleanupTest do
              |> run_check(MoxGlobalWithoutCleanup)
 
     assert issue.message == """
-           Mox stays global after this test exits and breaks the next test's stubs.
+           Mox can stay global briefly after this test exits and break the next test's stubs.
            Use `setup {MyApp.MoxModeHelpers, :set_global}` or `MyApp.MoxModeHelpers.set_global(%{})`,
            which restore private mode when the test exits.
            """
@@ -261,7 +261,7 @@ defmodule CredoSnowplow.MoxGlobalWithoutCleanupTest do
              |> run_check(MoxGlobalWithoutCleanup)
 
     assert issue.message == """
-           Req.Test stays shared after this test exits and leaks stubs into the next test.
+           Req.Test can stay shared briefly after this test exits and break the next test's stubs.
            Use `setup {MyApp.ReqTestModeHelpers, :set_shared}`,
            which restores private mode when the test exits.
            """
@@ -294,7 +294,7 @@ defmodule CredoSnowplow.MoxGlobalWithoutCleanupTest do
                |> run_check(MoxGlobalWithoutCleanup, @params)
 
       assert issue.message == """
-             Mox stays global after this test exits and breaks the next test's stubs.
+             Mox can stay global briefly after this test exits and break the next test's stubs.
              Use `setup {Acme.MoxSupport, :set_global}` or `Acme.MoxSupport.set_global(%{})`,
              which restore private mode when the test exits.
              """
@@ -313,7 +313,7 @@ defmodule CredoSnowplow.MoxGlobalWithoutCleanupTest do
                |> run_check(MoxGlobalWithoutCleanup, @params)
 
       assert issue.message == """
-             Req.Test stays shared after this test exits and leaks stubs into the next test.
+             Req.Test can stay shared briefly after this test exits and break the next test's stubs.
              Use `setup {Acme.ReqSupport, :set_shared}`,
              which restores private mode when the test exits.
              """

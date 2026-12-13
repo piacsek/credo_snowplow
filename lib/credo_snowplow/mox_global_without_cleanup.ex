@@ -10,7 +10,8 @@ defmodule CredoSnowplow.MoxGlobalWithoutCleanup do
     explanations: [
       check: """
       A test that calls `Mox.set_mox_global/0` leaves Mox in global mode until Mox notices the test
-      process exited. The next test's `Mox.stub_with/2` can run first and raise "Mox is in global mode".
+      process exited. With nimble_ownership before 1.0.3, the next test's `Mox.stub_with/2` can run
+      first and raise "Mox is in global mode".
       Use `setup {MyApp.MoxModeHelpers, :set_global}` or `MyApp.MoxModeHelpers.set_global(%{})`,
       which restore private mode when the test exits.
       `Req.Test.set_req_test_to_shared/0` has the same problem. Use `setup {MyApp.ReqTestModeHelpers, :set_shared}`.
@@ -109,7 +110,7 @@ defmodule CredoSnowplow.MoxGlobalWithoutCleanup do
     format_issue(issue_meta,
       line_no: line_no,
       message: """
-      Mox stays global after this test exits and breaks the next test's stubs.
+      Mox can stay global briefly after this test exits and break the next test's stubs.
       Use `setup {#{helper}, :set_global}` or `#{helper}.set_global(%{})`,
       which restore private mode when the test exits.
       """
@@ -120,7 +121,7 @@ defmodule CredoSnowplow.MoxGlobalWithoutCleanup do
     format_issue(issue_meta,
       line_no: line_no,
       message: """
-      Req.Test stays shared after this test exits and leaks stubs into the next test.
+      Req.Test can stay shared briefly after this test exits and break the next test's stubs.
       Use `setup {#{helper}, :set_shared}`,
       which restores private mode when the test exits.
       """

@@ -69,7 +69,7 @@ Sandbox transactions hold locks until the test ends, so a shared key or table ma
 - In sync files, restore every application or system env write in `on_exit`, deleting keys that were unset.
 - Set `Mix.shell` only through the helper that restores the previous shell.
 - Use `setup :set_mox_from_context` and `Req.Test`'s `set_req_test_from_context`; never leave Mox or `Req.Test` in global mode.
-- Never call the database or feature flags in `on_exit`; it runs after the test process and its sandbox connection are gone, and the rollback already undid the writes.
+- Never call the database or feature flags in `on_exit`; it runs in another process after the test process exits, which raises `DBConnection.OwnershipError` in async files, and the rollback already undid the writes.
 
 ## Skipped and quarantined tests
 
