@@ -19,7 +19,7 @@ which explains the symptom, the cause and a bad and good example for every rule.
    mix deps.get
    ```
 
-2. Print the check entries. The example enables 41 checks and leaves five disabled until you
+2. Print the check entries. The example disables checks that need project settings until you
    supply the [required options](#required-options).
 
    ```bash
@@ -35,7 +35,7 @@ which explains the symptom, the cause and a bad and good example for every rule.
      enabled: [
        {CredoSnowplow.ArrayAggWithoutOrder, [files: %{included: ["lib/"]}]},
        {CredoSnowplow.AssertPatchAfterRenderPatch, [files: %{included: ["test/**/*.exs"]}]},
-       # ... the other 44 entries ...
+       # ... the remaining entries ...
        {Credo.Check.Consistency.ExceptionNames, []},
    ```
 
@@ -50,7 +50,7 @@ which explains the symptom, the cause and a bad and good example for every rule.
    mix credo info --verbose | grep -c CredoSnowplow
    ```
 
-   It prints `41` for the example, `46` with every check enabled, and `0` when none run.
+   A count of `0` means no Snowplow checks are enabled.
 
 6. Run Credo:
 
@@ -175,11 +175,27 @@ omitted, even when the project uses the same names as the examples.
  ]},
 ```
 
+### Retired application policies
+
+Remove these entries from `.credo.exs`, including entries set to `false`. No replacement
+check is required.
+
+- `ConfirmFormWithoutBarrier` assumed a particular confirmation dialog. For actions that
+  queue work, wait for an observable result before asserting on side effects.
+- `NoMigrationTests` prohibited all migration tests. Use an isolated database for tests
+  that change the schema. `DdlInAsyncTest` still flags table-locking SQL in async tests.
+- `SkipTagRequiresTicket` enforced a quarantine tag and ticket format. Choose how your
+  project tracks and revisits skipped tests.
+
+To retain any of these policies, adapt the check from the version you use before upgrading.
+Move it under your own namespace in `checks/`, include any helper code it needs, and keep
+its tests in your project. Add `requires: ["./checks/**/*.ex"]` alongside `checks:` in the
+Credo config and replace the old entry with your module and its options.
+
 ### Options and defaults
 
 | Check (under `CredoSnowplow`) | Options and defaults |
 | --- | --- |
-| `ConfirmFormWithoutBarrier` | `confirm_selector: "#confirm-dialog-form"`, `redirect_helper: :await_redirect`, `patch_helper: :await_patch`, `render_async_helper: nil` |
 | `ConstantAdvisoryLock`, `DdlInAsyncTest` | `repo_modules: [Repo]` |
 | `CrossFileHardcodedUniqueValue` | `owner_tables: %{}`, `unique_fields: %{}`, `param_map_fields: []`, `string_id_owners: []`, `scoped_unique_fields: %{}` |
 | `EnvWriteWithoutRestore` | `restoring_helpers: []` |
@@ -190,7 +206,6 @@ omitted, even when the project uses the same names as the examples.
 | `MixedFrozenClock` | `clock_module: nil`, `clock_mock: nil` |
 | `NoBareTaskInLiveView` | `render_async_helper: nil`, `task_helpers: []` |
 | `NoBareTaskStart` | `task_helper_module: nil`, `task_helper: nil` |
-| `NoMigrationTests` | `repo_modules: [Repo]`, `migration_paths: ["repo/migrations"]` |
 | `NoRawUnboxedRun`, `SandboxModeInAsyncTest` | `commit_helper_module: nil`, `commit_helpers: []` |
 | `NoWallClockInFactories`, `NoWallClockOutsideClock`, `TodayHelperUsesClock` | `clock_module: nil` |
 | `ObanUniqueConflictWithoutPinnedTime` | `clock_mock: nil` |
@@ -199,10 +214,9 @@ omitted, even when the project uses the same names as the examples.
 | `RefuteShortLiteralMatch`, `ShortBarrierTimeout`, `UncheckedRenderAsync` | `render_async_helper: nil` |
 | `RequireFreezeClock` | `clock_module: nil`, `clock_mock: nil`, `clock_real: nil`, `freeze_helper: nil`, `freeze_helper_module: nil` |
 | `SeedsInAsyncTest` | `seeds_module: nil`, `seed_function: nil` |
-| `SkipTagRequiresTicket` | `ticket_pattern: "[A-Z][A-Z0-9]+-\\d+"`, `ticket_example: "TICKET-123"`, `quarantine_tag: :quarantine` |
 | `WallClockWithFreezeClock` | `clock_module: nil`, `freeze_helper: nil`, `freeze_helper_module: nil` |
 
-The checks that look for the repo (`DdlInAsyncTest`, `ConstantAdvisoryLock`, `NoMigrationTests`, `OnExitDb`)
+The checks that look for the repo (`DdlInAsyncTest`, `ConstantAdvisoryLock`, `OnExitDb`)
 match any module whose last segment is `Repo` by default, such as `MyApp.Repo`, but not `MyApp.ReadRepo`.
 Setting `repo_modules:` replaces that default, so a project with a second repo lists both, for example
 `repo_modules: [Repo, MyApp.ReadRepo]`, on each of them.
