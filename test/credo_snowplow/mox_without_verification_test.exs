@@ -40,6 +40,6 @@ defmodule CredoSnowplow.MoxWithoutVerificationTest do
     assert issue.category == :warning
 
     assert issue.message ==
-             "When importing Mox, you should add `setup verify_on_exit!` to ensure expectations are enforced"
+             "When importing Mox, you should add `setup :verify_on_exit!` to ensure expectations are enforced"
   end
 end

@@ -17,10 +17,30 @@ Add it next to Credo in `mix.exs`:
 
 ## Enable the checks
 
-Copy the `extra:` list from
-[example.credo.exs](https://github.com/piacsek/credo_snowplow/blob/main/example.credo.exs) into the
-project's `.credo.exs`, under `checks:`. Each entry already sets the files the check runs on; change
-the globs to fit the project.
+The dependency ships `deps/credo_snowplow/example.credo.exs`, which lists every check under `extra:`
+([also on GitHub](https://github.com/piacsek/credo_snowplow/blob/main/example.credo.exs), which can be
+ahead of the installed version). Each entry already sets the files the check runs on; change the
+globs to fit the project. Where the entries go depends on the project's `.credo.exs`:
+
+- No `.credo.exs`: copy the example as it is.
+
+  ```bash
+  cp deps/credo_snowplow/example.credo.exs .credo.exs
+  ```
+
+- `checks:` has an `enabled:` list, as in a file from `mix credo gen.config`: add the entries to that
+  `enabled:` list. Credo ignores `extra:` when `enabled:` is set, so the checks would not run and
+  nothing would warn.
+- `checks:` is a map without `enabled:`: add the `extra:` list to that map.
+- `checks:` is a plain list: add the entries to that list.
+
+Confirm that every check runs:
+
+```bash
+mix credo info --verbose | grep -c CredoSnowplow
+```
+
+It prints the number of checks in `example.credo.exs` (46 in this version), and 0 when none run.
 
 `CredoSnowplow.NoMocks` reads config files. Credo's default top-level `files.included` has no
 `config/`, so add `"config/"` to the top-level `files.included` of the project's `.credo.exs` for
@@ -52,8 +72,8 @@ mix credo explain CredoSnowplow.RequireFreezeClock
 
 ## Rules for coding agents
 
-The package ships [`usage-rules.md`](https://github.com/piacsek/credo_snowplow/blob/main/usage-rules.md):
-every rule from the guide in one imperative line, for coding agents. With the
+The package ships `deps/credo_snowplow/usage-rules.md`: every rule from the guide in one imperative
+line, for coding agents. With the
 [usage_rules](https://hex.pm/packages/usage_rules) package, list it in the `usage_rules` config of
 the project's `mix.exs`:
 
@@ -64,8 +84,10 @@ usage_rules: [file: "AGENTS.md", usage_rules: [:credo_snowplow]]
 Then sync it into the agent rules file:
 
 ```bash
-mix usage_rules.sync
+mix usage_rules.sync --yes
 ```
+
+Without `--yes` the task asks for confirmation, and raises when there is no terminal to answer it.
 
 Or point an agent at it directly once the dependency is fetched:
 
@@ -84,7 +106,8 @@ mix test
 ```
 
 `test/example_credo_test.exs` fails when a check is missing from `example.credo.exs`, is out of
-alphabetical order there, has no file scope or has no test file.
+alphabetical order there, has no file scope or has no test file. It also fails when a module that is
+not a check lives outside the `CredoSnowplow.Helpers` namespace or is not hidden from the docs.
 
 ## License
 
