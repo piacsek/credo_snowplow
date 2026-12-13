@@ -291,6 +291,47 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
     )
   end
 
+  test "does not report a build bound to a variable that is only read in an assertion" do
+    read = "user = build(:user, email: \"alice@example.com\")\nassert user.email == \"alice@example.com\""
+
+    refute_issues(
+      run_on([
+        {"test/a_test.exs", async_file(read)},
+        {"test/b_test.exs", async_file(read)}
+      ])
+    )
+  end
+
+  test "reports a build piped through a helper, bound to a variable and inserted later" do
+    inserted = "user = build(:user, email: \"alice@example.com\") |> with_avatar()\ninsert(user)"
+
+    assert [_first, _second] =
+             run_on([
+               {"test/a_test.exs", async_file(inserted)},
+               {"test/b_test.exs", async_file(inserted)}
+             ])
+  end
+
+  test "reports a build bound to a variable used inside a larger insert argument" do
+    inserted = "user = build(:user, email: \"alice@example.com\")\nRepo.insert!(%{user | name: \"x\"})"
+
+    assert [_first, _second] =
+             run_on([
+               {"test/a_test.exs", async_file(inserted)},
+               {"test/b_test.exs", async_file(inserted)}
+             ])
+  end
+
+  test "reports a build in a list bound to a variable and inserted through a captured insert" do
+    inserted = "users = [build(:user, email: \"alice@example.com\")]\nEnum.each(users, &Repo.insert!/1)"
+
+    assert [_first, _second] =
+             run_on([
+               {"test/a_test.exs", async_file(inserted)},
+               {"test/b_test.exs", async_file(inserted)}
+             ])
+  end
+
   test "reports a build piped into Repo.insert!" do
     assert [_first, _second] =
              run_on([

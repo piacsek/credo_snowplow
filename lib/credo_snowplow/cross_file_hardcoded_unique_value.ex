@@ -171,10 +171,10 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
 
   defp block_inserted_builds([{:=, _, [{var, _, context}, value]} | rest], acc)
        when is_atom(var) and is_atom(context) do
-    call = unpipe(value)
+    builds = matching_nodes(value, &build_call?/1)
 
-    if build_call?(call) and inserts_variable?(rest, var) do
-      block_inserted_builds(rest, MapSet.put(acc, call))
+    if builds != [] and inserts_variable?(rest, var) do
+      block_inserted_builds(rest, MapSet.union(acc, MapSet.new(builds)))
     else
       block_inserted_builds(rest, acc)
     end
@@ -192,21 +192,28 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
     false
   end
 
+  defp insert_call?({call, _meta, args}) when is_list(args) do
+    call_name(call) in @insert_calls
+  end
+
+  defp insert_call?(_node) do
+    false
+  end
+
   defp inserts_variable?(exprs, var) do
-    exprs
-    |> Macro.prewalk(false, fn node, found? ->
+    Enum.any?(exprs, fn expr ->
+      matching_nodes(expr, &insert_call?/1) != [] and
+        matching_nodes(expr, &match?({^var, _, context} when is_atom(context), &1)) != []
+    end)
+  end
+
+  defp matching_nodes(ast, match?) do
+    ast
+    |> Macro.prewalk([], fn node, acc ->
       call = unpipe(node)
-      {call, found? or inserts_variable_call?(call, var)}
+      {call, if(match?.(call), do: [call | acc], else: acc)}
     end)
     |> elem(1)
-  end
-
-  defp inserts_variable_call?({call, _meta, args}, var) when is_list(args) do
-    call_name(call) in @insert_calls and Enum.any?(args, &match?({^var, _, context} when is_atom(context), &1))
-  end
-
-  defp inserts_variable_call?(_node, _var) do
-    false
   end
 
   defp insert_depth({call, _meta, args}) when is_list(args) do
