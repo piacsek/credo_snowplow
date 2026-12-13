@@ -7,45 +7,87 @@ async tests and similar. It clears the flakes off your test suite before they pi
 Almost every check enforces a rule from the [flaky tests guide](https://hexdocs.pm/credo_snowplow/flaky-tests.html),
 which explains the symptom, the cause and a bad and good example for every rule.
 
-## Installation
+## Add it to a project that already uses Credo
 
-Add it next to Credo in `mix.exs`:
+1. Add the dependency next to Credo in `mix.exs` and fetch it:
+
+   ```elixir
+   {:credo_snowplow, "~> 0.1", only: [:dev, :test], runtime: false}
+   ```
+
+   ```bash
+   mix deps.get
+   ```
+
+2. Print the 46 check entries, ready to paste:
+
+   ```bash
+   grep -o "{CredoSnowplow.*}" deps/credo_snowplow/example.credo.exs | sed 's/$/,/'
+   ```
+
+3. Open the project's `.credo.exs` and paste them on the line right after `enabled: [`, above the
+   entries that are already there:
+
+   ```elixir
+   checks: %{
+     enabled: [
+       {CredoSnowplow.ArrayAggWithoutOrder, [files: %{included: ["lib/"]}]},
+       {CredoSnowplow.AssertPatchAfterRenderPatch, [files: %{included: ["test/**/*.exs"]}]},
+       # ... the other 44 entries ...
+       {Credo.Check.Consistency.ExceptionNames, []},
+   ```
+
+   Do not put them under an `extra:` key in that file. Credo ignores `extra:` when `enabled:` is
+   set, so the checks would not run and nothing would warn.
+
+4. Confirm that all 46 run:
+
+   ```bash
+   mix credo info --verbose | grep -c CredoSnowplow
+   ```
+
+   It prints `46`, and `0` when none run.
+
+5. Run Credo:
+
+   ```bash
+   mix credo
+   ```
+
+A suite that never ran these checks usually has findings on the first run. To adopt the checks one
+at a time, switch off the ones the project is not ready for by replacing the options of an entry
+with `false`, and turn them back on as the findings are fixed:
 
 ```elixir
-{:credo_snowplow, "~> 0.1", only: [:dev, :test], runtime: false}
+{CredoSnowplow.NoSleepInTests, false},
 ```
 
-## Enable the checks
+Why a check fired and how to fix it:
 
-The dependency ships `deps/credo_snowplow/example.credo.exs`, which lists every check under `extra:`
-([also on GitHub](https://github.com/piacsek/credo_snowplow/blob/main/example.credo.exs), which can be
-ahead of the installed version). Each entry already sets the files the check runs on; change the
-globs to fit the project. Where the entries go depends on the project's `.credo.exs`:
+```bash
+mix credo explain CredoSnowplow.NoSleepInTests
+```
 
-- No `.credo.exs`: copy the example as it is.
+### Other setups
+
+- The project has no `.credo.exs` (Credo runs on its defaults): copy the example as it is, then
+  continue at step 4.
 
   ```bash
   cp deps/credo_snowplow/example.credo.exs .credo.exs
   ```
 
-- `checks:` has an `enabled:` list, as in a file from `mix credo gen.config`: add the entries to that
-  `enabled:` list. Credo ignores `extra:` when `enabled:` is set, so the checks would not run and
-  nothing would warn.
-- `checks:` is a map without `enabled:`: add the `extra:` list to that map.
-- `checks:` is a plain list: add the entries to that list.
+- `checks:` in `.credo.exs` is a plain list, or a map without `enabled:`: paste the entries from
+  step 2 into that list, or into an `extra:` list in that map.
+- The test files are not under `test/` or the code is not under `lib/` (an umbrella, for example):
+  each entry sets the files its check runs on, so change those globs to fit the project.
 
-Confirm that every check runs:
-
-```bash
-mix credo info --verbose | grep -c CredoSnowplow
-```
-
-It prints the number of checks in `example.credo.exs` (46 in this version), and 0 when none run.
+### Config files
 
 `CredoSnowplow.NoMocks` reads config files, and Credo's default `files.included` has no `config/`.
 For this check to see anything, set `files:` inside the config map of the project's `.credo.exs`,
 next to `name:` and `checks:` (not inside `checks:` and not next to `configs:`). Add the key when
-the file has none, as in a copy of the example:
+the file has none:
 
 ```elixir
 files: %{included: ["lib/", "src/", "test/", "web/", "apps/*/lib/", "apps/*/src/", "apps/*/test/", "apps/*/web/", "config/"]}
