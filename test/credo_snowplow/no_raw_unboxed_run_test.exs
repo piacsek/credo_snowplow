@@ -284,4 +284,44 @@ defmodule CredoSnowplow.NoRawUnboxedRunTest do
     assert issue.line_no == 6
     assert issue.message == "Modules that commit rows through Acme.DbRace must not be async: true."
   end
+
+  test "resolves aliases within their blocks and rejects unrelated wrappers and sandboxes" do
+    issues =
+      """
+      defmodule Sample do
+        use ExUnit.Case, async: true
+        alias Acme.DbRace, as: DB
+        alias Ecto.Adapters.SQL.Sandbox, as: Box
+        def go do
+          alias Other.DbRace, as: DB
+          DB.commit_now(fun)
+        end
+        DB.commit_now(fun)
+        Other.DbRace.commit_now(fun)
+        Other.Sandbox.unboxed_run(Repo, fun)
+        Box.unboxed_run(Repo, fun)
+      end
+      """
+      |> to_source_file()
+      |> run_check(NoRawUnboxedRun, @params)
+
+    assert Enum.map(issues, & &1.line_no) == [9, 12]
+  end
+
+  test "respects import exclusions and nested module boundaries" do
+    """
+    defmodule Sample do
+      use ExUnit.Case, async: true
+      import Acme.DbRace, except: [commit_now: 1]
+      commit_now(fun)
+      defmodule Sync do
+        use ExUnit.Case, async: false
+        Acme.DbRace.commit_now(fun)
+      end
+    end
+    """
+    |> to_source_file()
+    |> run_check(NoRawUnboxedRun, @params)
+    |> refute_issues()
+  end
 end

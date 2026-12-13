@@ -18,7 +18,7 @@ defmodule CredoSnowplow.SandboxModeInAsyncTestTest do
              end
              """
              |> to_source_file()
-             |> run_check(SandboxModeInAsyncTest)
+             |> run_check(SandboxModeInAsyncTest, check_checkout: true)
 
     assert issue.check == SandboxModeInAsyncTest
     assert issue.category == :warning
@@ -40,7 +40,7 @@ defmodule CredoSnowplow.SandboxModeInAsyncTestTest do
              end
              """
              |> to_source_file()
-             |> run_check(SandboxModeInAsyncTest)
+             |> run_check(SandboxModeInAsyncTest, check_checkout: true)
 
     assert issue.check == SandboxModeInAsyncTest
     assert issue.line_no == 7
@@ -274,5 +274,43 @@ defmodule CredoSnowplow.SandboxModeInAsyncTestTest do
 
     assert issue.line_no == 6
     assert issue.message =~ "TxHelpers.committed"
+  end
+
+  test "direct checkout is opt-in and shared mode remains unsafe" do
+    issues =
+      """
+      defmodule Sample do
+        use ExUnit.Case, async: true
+        alias Ecto.Adapters.SQL.Sandbox, as: Box
+        Sandbox.checkout(Repo)
+        Box.mode(Repo, {:shared, self()})
+        Box.start_owner!(Repo, shared: true)
+        Other.Sandbox.unboxed_run(Repo, fn -> :ok end)
+      end
+      """
+      |> to_source_file()
+      |> run_check(SandboxModeInAsyncTest)
+
+    assert Enum.map(issues, & &1.line_no) == [5, 6]
+  end
+
+  test "checks only the configured commit functions on the matching module or import" do
+    issues =
+      """
+      defmodule Sample do
+        use ExUnit.Case, async: true
+        alias Acme.TxHelpers, as: Transactions
+        import Acme.TxHelpers, only: [outside_sandbox: 1]
+        Transactions.outside_sandbox(fun)
+        Other.TxHelpers.outside_sandbox(fun)
+        Transactions.other(fun)
+        outside_sandbox(fun)
+        outside_sandbox(repo, fun)
+      end
+      """
+      |> to_source_file()
+      |> run_check(SandboxModeInAsyncTest, @params)
+
+    assert Enum.map(issues, & &1.line_no) == [5, 8]
   end
 end

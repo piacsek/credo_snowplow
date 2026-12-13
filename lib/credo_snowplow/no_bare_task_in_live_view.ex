@@ -10,8 +10,10 @@ defmodule CredoSnowplow.NoBareTaskInLiveView do
     explanations: [
       check: """
       LiveViews and LiveComponents must not start background work with `Task.start`,
-      `Task.async`, `Task.Supervisor.*` or a project task helper (for example any
-      `*.start_background` call). Use `start_async/3` or `assign_async/3` instead.
+      `Task.async`, `Task.Supervisor.*` or a configured project task helper.
+      Use `start_async/3` or `assign_async/3` instead. For example, set
+      `task_helpers: [{Acme.Jobs, :start_background}]` to check that specific
+      wrapper, including aliases and imports.
 
       A bare task sends its result back with `send/2`, so a test has no way to wait
       for it. The task keeps running after the test ends, can reach real services and
@@ -40,27 +42,40 @@ defmodule CredoSnowplow.NoBareTaskInLiveView do
       Guide: https://hexdocs.pm/credo_snowplow/flaky-tests.html#never-start-a-bare-task-in-a-liveview
       """,
       params: [
-        render_async_helper: "The name of the project helper that waits on async work and raises its failures.",
-        task_helpers: "Function names that start background work on any module."
+        render_async_helper: "Checked wait helper, as a function name or {Module, :function}.",
+        task_helpers: "List of {Module, :function} pairs or function names that match any remote module."
       ]
     ]
 
+  alias CredoSnowplow.Helpers.AsyncTestFile
+  alias CredoSnowplow.Helpers.ModuleRef
+  alias CredoSnowplow.Helpers.ScopedCalls
+
   @live_kinds [:live_view, :live_component]
   @live_modules [[:Phoenix, :LiveView], [:Phoenix, :LiveComponent]]
-  @task_functions [:start, :start_link, :async]
-  @supervisor_functions [:start_child, :async, :async_nolink]
+  @task_calls [
+    {[:Task], :start},
+    {[:Task], :start_link},
+    {[:Task], :async},
+    {[:Task, :Supervisor], :start_child},
+    {[:Task, :Supervisor], :async},
+    {[:Task, :Supervisor], :async_nolink}
+  ]
 
   def run(%SourceFile{} = source_file, params \\ []) do
     issue_meta = IssueMeta.for(source_file, params)
-    ast = SourceFile.ast(source_file)
+    task_helpers = Params.get(params, :task_helpers, __MODULE__)
+    exact = for {module, fun} <- task_helpers, do: {ModuleRef.segments(module), fun}
+    calls = @task_calls ++ exact
 
-    if live_module?(ast) do
-      ast
-      |> task_call_lines(Params.get(params, :task_helpers, __MODULE__))
-      |> Enum.map(&issue(issue_meta, &1, params[:render_async_helper]))
-    else
-      []
-    end
+    source_file
+    |> SourceFile.ast()
+    |> ScopedCalls.resolve(calls)
+    |> AsyncTestFile.module_bodies()
+    |> Enum.filter(&live_module?/1)
+    |> Enum.flat_map(&task_call_lines(&1, calls ++ task_helpers))
+    |> Enum.sort()
+    |> Enum.map(&issue(issue_meta, &1, params[:render_async_helper]))
   end
 
   defp live_module?(ast) do
@@ -81,16 +96,8 @@ defmodule CredoSnowplow.NoBareTaskInLiveView do
   defp task_call_lines(ast, task_helpers) do
     ast
     |> Macro.prewalk([], fn
-      {{:., _, [{:__aliases__, _, [:Task]}, function]}, meta, _args} = node, acc
-      when function in @task_functions ->
-        {node, [meta[:line] | acc]}
-
-      {{:., _, [{:__aliases__, _, [:Task, :Supervisor]}, function]}, meta, _args} = node, acc
-      when function in @supervisor_functions ->
-        {node, [meta[:line] | acc]}
-
-      {{:., _, [{:__aliases__, _, _module}, function]}, meta, _args} = node, acc ->
-        if function in task_helpers do
+      {{:., _, [{:__aliases__, _, parts}, function]}, meta, _args} = node, acc ->
+        if function in task_helpers or {parts, function} in task_helpers do
           {node, [meta[:line] | acc]}
         else
           {node, acc}
@@ -104,7 +111,7 @@ defmodule CredoSnowplow.NoBareTaskInLiveView do
   end
 
   defp issue(issue_meta, line_no, render_async_helper) do
-    wait = if render_async_helper, do: " with #{render_async_helper}/2", else: ""
+    wait = if render_async_helper, do: " with #{ScopedCalls.helper_name(render_async_helper)}/2", else: ""
 
     format_issue(
       issue_meta,

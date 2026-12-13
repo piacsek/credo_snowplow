@@ -530,11 +530,13 @@ country = Repo.get_by!(Country, code: "US")
 **Symptom.** Ownership errors (`cannot find ownership process`) or lock waits in tests that use the
 database from more than one process.
 
-**Cause.** An async test checks out the connection itself or switches the sandbox to shared mode.
-Shared mode is global, so concurrent tests end up on one connection.
+**Cause.** Shared mode is global, so concurrent tests end up on one connection. A direct
+checkout can also interfere with a case template that manages the connection owner.
 
-**Rule.** An async file never calls `Sandbox.checkout/2` or `Sandbox.mode/2`; its case template
-does. Other processes get access through `Sandbox.allow/3` or the `$callers` chain. Check: `CredoSnowplow.SandboxModeInAsyncTest`.
+**Rule.** Keep the sandbox private in async tests. Other processes get access through
+`Sandbox.allow/3` or the `$callers` chain. `CredoSnowplow.SandboxModeInAsyncTest` checks
+shared mode and unboxed execution. Set `check_checkout: true` to reserve checkout for the
+case template.
 
 Bad:
 
@@ -1131,9 +1133,10 @@ async file that process has no sandbox allowance, so a database call raises
 The resets were dead code anyway: the sandbox rolls back every database write, including feature
 flags stored in the database.
 
-**Rule.** No database or feature-flag calls in `on_exit`, in any test file, sync included. The
-commit-outside-the-sandbox helper is the one exception, since it does not use the sandbox
-connection. Check: `CredoSnowplow.OnExitDb`.
+**Rule.** Let the sandbox roll back its own writes. For committed rows, keep cleanup inside
+the callback to `Sandbox.unboxed_run` or a configured commit helper. `CredoSnowplow.OnExitDb`
+still checks database calls elsewhere in the same `on_exit`, including arguments evaluated
+before the wrapper runs.
 
 Bad:
 

@@ -4,31 +4,29 @@ defmodule CredoSnowplow.SandboxModeInAsyncTest do
     category: :warning,
     exit_status: 3,
     param_defaults: [
+      check_checkout: false,
       commit_helper_module: nil,
       commit_helpers: []
     ],
     explanations: [
       check: """
-      An `async: true` test module must leave sandbox ownership to its case template.
+      Shared mode (`Sandbox.mode(repo, {:shared, pid})` or
+      `Sandbox.start_owner!(repo, shared: true)`) lets concurrent tests share one connection.
+      `Sandbox.unboxed_run` and configured commit wrappers can write outside the test
+      transaction, making rows visible to other tests.
 
-      A direct `Ecto.Adapters.SQL.Sandbox.checkout/1,2` makes the test pid the owner, with no
-      `stop_owner` ordering after the case template drains background tasks. Shared mode
-      (`Sandbox.mode(repo, {:shared, pid})` or `start_owner!(repo, shared: true)`) lets every
-      concurrent test use one connection. `Sandbox.unboxed_run` and the project's commit
-      helpers (for example `MyApp.CommitHelpers.committed`) write outside the sandbox
-      transaction, so concurrent tests see the rows.
+      A case template may manage sandbox ownership and stop the owner after background
+      tasks finish. Set `check_checkout: true` to report direct `Sandbox.checkout/1,2`
+      calls in those projects. Tests that manage their own private checkout can leave
+      this setting off.
 
-      Use the case template's `setup_sandbox(tags)` (for example
-      `MyApp.OtherDataCase.setup_sandbox(tags)` for a second repo), or move the test into a
-      module declared `async: false`.
-
-      The check reads each `defmodule` on its own, so a sync module in a file that also holds an
-      async module is not reported. It only sees `async: true` written in the module itself.
-      The commit helper module is matched on the last segment of its alias.
+      The check only reports calls in modules that explicitly specify `async: true`.
+      It matches configured wrappers by module and function, including aliases and imports.
 
       Guide: https://hexdocs.pm/credo_snowplow/flaky-tests.html#leave-sandbox-checkout-and-mode-to-the-case-template
       """,
       params: [
+        check_checkout: "Also report a direct checkout when the case template manages sandbox ownership.",
         commit_helper_module: "The module whose helpers commit rows outside the sandbox.",
         commit_helpers: "The functions of the commit helper module that commit rows outside the sandbox."
       ]
@@ -38,32 +36,36 @@ defmodule CredoSnowplow.SandboxModeInAsyncTest do
     together: [commit_helper_module: {:module, Acme.DB}, commit_helpers: {:function_list, [:committed]}]
 
   alias CredoSnowplow.Helpers.AsyncTestFile
-  alias CredoSnowplow.Helpers.ModuleRef
+  alias CredoSnowplow.Helpers.ScopedCalls
 
   def run(%SourceFile{} = source_file, params \\ []) do
     issue_meta = IssueMeta.for(source_file, params)
 
-    commit_helpers =
-      {ModuleRef.last_segment(Params.get(params, :commit_helper_module, __MODULE__)),
-       Params.get(params, :commit_helpers, __MODULE__)}
+    helpers = ScopedCalls.commit_helpers(params)
+    checkout? = Params.get(params, :check_checkout, __MODULE__)
 
     source_file
     |> SourceFile.ast()
+    |> ScopedCalls.resolve_sandbox(helpers)
     |> AsyncTestFile.async_true_module_bodies()
-    |> Enum.flat_map(&violations(&1, commit_helpers))
+    |> Enum.flat_map(&violations(&1, helpers, checkout?))
     |> Enum.uniq()
     |> Enum.sort()
     |> Enum.map(fn {line_no, call} -> issue(issue_meta, line_no, call) end)
   end
 
-  defp violations(body, commit_helpers) do
+  defp violations(body, helpers, checkout?) do
     body
     |> Macro.prewalk([], fn
-      {{:., _, [{:__aliases__, _, aliases}, fun]}, meta, args} = node, acc when is_list(args) ->
-        case violation(List.last(aliases), fun, args, commit_helpers) do
-          nil -> {node, acc}
-          call -> {node, [{Keyword.get(meta, :line, 1), call} | acc]}
-        end
+      {{:., _, [{:__aliases__, _, parts}, fun]}, meta, args} = node, acc when is_list(args) ->
+        call =
+          cond do
+            ScopedCalls.sandbox?(parts) -> sandbox_call(fun, args, checkout?)
+            {parts, fun} in helpers -> "#{List.last(parts)}.#{fun}"
+            true -> nil
+          end
+
+        if call, do: {node, [{Keyword.get(meta, :line, 1), call} | acc]}, else: {node, acc}
 
       node, acc ->
         {node, acc}
@@ -71,29 +73,15 @@ defmodule CredoSnowplow.SandboxModeInAsyncTest do
     |> elem(1)
   end
 
-  defp violation(:Sandbox, :checkout, _args, _commit_helpers) do
-    "Sandbox.checkout"
+  defp sandbox_call(:checkout, _args, true), do: "Sandbox.checkout"
+  defp sandbox_call(:unboxed_run, _args, _checkout?), do: "Sandbox.unboxed_run"
+  defp sandbox_call(:mode, [_repo, {:shared, _pid}], _checkout?), do: "shared Sandbox.mode"
+
+  defp sandbox_call(:start_owner!, [_repo, opts], _checkout?) when is_list(opts) do
+    if {:shared, true} in opts, do: "Sandbox.start_owner! with shared: true"
   end
 
-  defp violation(:Sandbox, :unboxed_run, _args, _commit_helpers) do
-    "Sandbox.unboxed_run"
-  end
-
-  defp violation(:Sandbox, :mode, [_repo, {:shared, _pid}], _commit_helpers) do
-    "shared Sandbox.mode"
-  end
-
-  defp violation(:Sandbox, :start_owner!, [_repo, opts], _commit_helpers) when is_list(opts) do
-    if {:shared, true} in opts do
-      "Sandbox.start_owner! with shared: true"
-    end
-  end
-
-  defp violation(last_alias, fun, _args, {helper_alias, commit_helpers}) do
-    if last_alias == helper_alias and fun in commit_helpers do
-      "#{last_alias}.#{fun}"
-    end
-  end
+  defp sandbox_call(_fun, _args, _checkout?), do: nil
 
   defp issue(issue_meta, line_no, call) do
     format_issue(
