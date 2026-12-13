@@ -976,4 +976,21 @@ defmodule CredoSnowplow.EnvWriteWithoutRestoreTest do
 
     assert issue.line_no == 5
   end
+
+  test "reports the map update form of System.put_env" do
+    assert [issue] =
+             """
+             defmodule SomeTest do
+               use ExUnit.Case
+
+               test "sets env" do
+                 System.put_env(%{base() | "A" => "1"})
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(EnvWriteWithoutRestore)
+
+    assert issue.line_no == 5
+  end
 end

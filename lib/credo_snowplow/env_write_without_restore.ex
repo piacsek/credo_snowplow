@@ -626,8 +626,12 @@ defmodule CredoSnowplow.EnvWriteWithoutRestore do
     nil
   end
 
-  defp targets(:System, :put_env, [{:%{}, _, pairs}]) do
-    Enum.map(pairs, fn {name, _value} -> {:System, strip(name)} end)
+  defp targets(:System, :put_env, [{:%{}, _, pairs}] = args) do
+    if Enum.all?(pairs, &match?({_name, _value}, &1)) do
+      Enum.map(pairs, fn {name, _value} -> {:System, strip(name)} end)
+    else
+      [target(:System, :put_env, args)]
+    end
   end
 
   defp targets(module, fun, args) do
