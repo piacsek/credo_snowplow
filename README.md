@@ -4,7 +4,7 @@ Custom [Credo](https://hexdocs.pm/credo) checks that reject known causes of flak
 projects: sleeps, wall clock reads that tests cannot freeze, partial clock stubs, shared rows in
 async tests and similar. It clears the flakes off your test suite before they pile up.
 
-Each check enforces a rule from the [flaky tests guide](https://hexdocs.pm/credo_snowplow/flaky-tests.html),
+Almost every check enforces a rule from the [flaky tests guide](https://hexdocs.pm/credo_snowplow/flaky-tests.html),
 which explains the symptom, the cause and a bad and good example for every rule.
 
 ## Installation
