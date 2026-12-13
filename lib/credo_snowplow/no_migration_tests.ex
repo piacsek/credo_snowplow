@@ -36,7 +36,7 @@ defmodule CredoSnowplow.NoMigrationTests do
       ]
     ]
 
-  alias CredoSnowplow.ModuleRef
+  alias CredoSnowplow.Helpers.ModuleRef
 
   @message "Do not test migrations: test the behavior the schema enables, and run the migration to verify it."
 

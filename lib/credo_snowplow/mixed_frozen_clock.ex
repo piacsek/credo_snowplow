@@ -31,7 +31,7 @@ defmodule CredoSnowplow.MixedFrozenClock do
       ]
     ]
 
-  alias CredoSnowplow.ClockMoxCalls
+  alias CredoSnowplow.Helpers.ClockMoxCalls
 
   @clock_functions [:utc_now, :utc_today]
   @wall_clock [

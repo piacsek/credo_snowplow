@@ -1,7 +1,7 @@
-defmodule CredoSnowplow.RandomCallTest do
+defmodule CredoSnowplow.Helpers.RandomCallTest do
   use ExUnit.Case, async: true
 
-  alias CredoSnowplow.RandomCall
+  alias CredoSnowplow.Helpers.RandomCall
 
   describe "trigger/1" do
     test "names Enum.random" do

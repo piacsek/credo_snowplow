@@ -27,8 +27,8 @@ defmodule CredoSnowplow.DdlInAsyncTest do
       ]
     ]
 
-  alias CredoSnowplow.AsyncTestFile
-  alias CredoSnowplow.ModuleRef
+  alias CredoSnowplow.Helpers.AsyncTestFile
+  alias CredoSnowplow.Helpers.ModuleRef
 
   @ddl ~r/\A\s*(TRUNCATE|ALTER\s+TABLE|CREATE\s+(OR\s+REPLACE\s+)?(UNIQUE\s+)?(TRIGGER|FUNCTION|INDEX|TABLE)|DROP\s+(TRIGGER|TABLE|INDEX|CONSTRAINT|FUNCTION)|LOCK\b|REFRESH\s+MATERIALIZED|VACUUM|REINDEX)/i
   @query_funs [:query, :query!]

@@ -20,7 +20,7 @@ defmodule CredoSnowplow.UnseededRandomInTest do
       """
     ]
 
-  alias CredoSnowplow.RandomCall
+  alias CredoSnowplow.Helpers.RandomCall
 
   @scopes [:test, :def, :defp]
 

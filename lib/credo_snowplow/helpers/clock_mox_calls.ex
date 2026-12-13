@@ -1,5 +1,7 @@
-defmodule CredoSnowplow.ClockMoxCalls do
-  alias CredoSnowplow.ModuleRef
+defmodule CredoSnowplow.Helpers.ClockMoxCalls do
+  @moduledoc false
+
+  alias CredoSnowplow.Helpers.ModuleRef
 
   @mox_functions [:stub, :expect, :stub_with]
 

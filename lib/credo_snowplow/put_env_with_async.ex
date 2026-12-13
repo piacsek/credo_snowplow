@@ -15,7 +15,7 @@ defmodule CredoSnowplow.PutEnvWithAsync do
       """
     ]
 
-  alias CredoSnowplow.AsyncTestFile
+  alias CredoSnowplow.Helpers.AsyncTestFile
 
   def run(%SourceFile{} = source_file, params \\ []) do
     issue_meta = IssueMeta.for(source_file, params)

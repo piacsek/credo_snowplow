@@ -26,7 +26,7 @@ defmodule CredoSnowplow.ConstantAdvisoryLock do
       ]
     ]
 
-  alias CredoSnowplow.ModuleRef
+  alias CredoSnowplow.Helpers.ModuleRef
 
   @query_funs [:query, :query!]
   @param ~r/\$\d/

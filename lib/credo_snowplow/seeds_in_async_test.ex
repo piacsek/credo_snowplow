@@ -28,7 +28,7 @@ defmodule CredoSnowplow.SeedsInAsyncTest do
       ]
     ]
 
-  alias CredoSnowplow.AsyncTestFile
+  alias CredoSnowplow.Helpers.AsyncTestFile
 
   @seeds_script ~r{priv/repo[^/]*/seeds\.exs$}
 

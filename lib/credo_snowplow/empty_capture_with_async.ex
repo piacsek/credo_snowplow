@@ -19,7 +19,7 @@ defmodule CredoSnowplow.EmptyCaptureWithAsync do
       """
     ]
 
-  alias CredoSnowplow.AsyncTestFile
+  alias CredoSnowplow.Helpers.AsyncTestFile
 
   @capture_log_modules [[:ExUnit, :CaptureLog], [:CaptureLog]]
   @capture_io_modules [[:ExUnit, :CaptureIO], [:CaptureIO]]

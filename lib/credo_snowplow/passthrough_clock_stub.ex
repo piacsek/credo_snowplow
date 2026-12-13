@@ -35,7 +35,7 @@ defmodule CredoSnowplow.PassthroughClockStub do
       ]
     ]
 
-  alias CredoSnowplow.ClockMoxCalls
+  alias CredoSnowplow.Helpers.ClockMoxCalls
 
   @wall_clock [{:DateTime, :utc_now}, {:Date, :utc_today}, {:NaiveDateTime, :utc_now}]
 

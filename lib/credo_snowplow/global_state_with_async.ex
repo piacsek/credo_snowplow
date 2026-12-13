@@ -23,7 +23,7 @@ defmodule CredoSnowplow.GlobalStateWithAsync do
       ]
     ]
 
-  alias CredoSnowplow.AsyncTestFile
+  alias CredoSnowplow.Helpers.AsyncTestFile
 
   @global_setters %{
     [:Application] => [:delete_env, :put_all_env],

@@ -35,7 +35,7 @@ defmodule CredoSnowplow.ObanUniqueConflictWithoutPinnedTime do
       ]
     ]
 
-  alias CredoSnowplow.ClockMoxCalls
+  alias CredoSnowplow.Helpers.ClockMoxCalls
 
   @pin_calls [:put_change, :force_change]
   @clock_stubs [:stub, :expect]
