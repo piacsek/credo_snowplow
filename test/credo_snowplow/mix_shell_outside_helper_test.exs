@@ -3,8 +3,7 @@ defmodule CredoSnowplow.MixShellOutsideHelperTest do
 
   alias CredoSnowplow.MixShellOutsideHelper
 
-  @message "Mix.shell/1 is global and outlives this test. Use `setup {MyApp.MixShellHelpers, :use_process}` " <>
-             "or `MyApp.MixShellHelpers.use_io(%{})`, which restore the previous shell on exit."
+  @message "Mix.shell/1 changes the global shell. Use a helper to save and restore the previous shell on exit."
 
   test "reports Mix.shell/1 at file top level" do
     assert [issue] =
@@ -112,8 +111,7 @@ defmodule CredoSnowplow.MixShellOutsideHelperTest do
                |> run_check(MixShellOutsideHelper, mix_shell_helper_module: Acme.ShellSupport)
 
       assert issue.message ==
-               "Mix.shell/1 is global and outlives this test. Use `setup {Acme.ShellSupport, :use_process}` " <>
-                 "or `Acme.ShellSupport.use_io(%{})`, which restore the previous shell on exit."
+               "Mix.shell/1 changes the global shell. Use Acme.ShellSupport to save and restore the previous shell on exit."
     end
 
     test "no longer names the default helper" do

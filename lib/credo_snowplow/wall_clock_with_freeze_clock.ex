@@ -123,10 +123,10 @@ defmodule CredoSnowplow.WallClockWithFreezeClock do
   end
 
   defp message(params) do
-    clock_module = inspect(Params.get(params, :clock_module, __MODULE__))
-    freeze_helper = Params.get(params, :freeze_helper, __MODULE__)
+    clock = if params[:clock_module], do: inspect(params[:clock_module]), else: "the clock"
+    helper = if params[:freeze_helper], do: " with #{params[:freeze_helper]}/1", else: ""
 
-    "This file freezes #{clock_module} with #{freeze_helper}/1 but reads the wall clock here. " <>
-      "Read #{clock_module} or the frozen value instead."
+    "This file freezes #{clock}#{helper} but reads the wall clock here. " <>
+      "Read #{clock} or the frozen value instead."
   end
 end

@@ -31,7 +31,7 @@ defmodule CredoSnowplow.NoBareTaskInLiveViewTest do
 
     assert issue.message ==
              "LiveViews and LiveComponents must not start bare tasks. " <>
-               "Use start_async/3 or assign_async/3 so tests can await the work with render_async!/2."
+               "Use start_async/3 or assign_async/3 so tests can await the work."
   end
 
   test "reports Task.start in a LiveComponent" do

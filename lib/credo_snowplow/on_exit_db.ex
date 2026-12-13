@@ -152,7 +152,7 @@ defmodule CredoSnowplow.OnExitDb do
       issue_meta,
       line_no: line_no,
       message:
-        "on_exit runs after the test process exits, so DB and feature-flag calls there can raise DBConnection.OwnershipError; the sandbox rolls test writes back, so delete the cleanup."
+        "on_exit runs after the test process exits. Database calls can lose sandbox access. Rely on rollback for sandboxed writes and arrange separate cleanup for committed rows."
     )
   end
 end

@@ -26,8 +26,7 @@ defmodule CredoSnowplow.NoRawUnboxedRunTest do
     assert issue.line_no == 7
 
     assert issue.message ==
-             "Commit through MyApp.CommitHelpers.committed/1, not Sandbox.unboxed_run: " <>
-               "it deletes the rows the test commits when the test exits."
+             "Sandbox.unboxed_run can leave committed rows behind. Use a commit helper and arrange cleanup."
   end
 
   test "reports a fully qualified Ecto.Adapters.SQL.Sandbox.unboxed_run call" do
@@ -46,6 +45,19 @@ defmodule CredoSnowplow.NoRawUnboxedRunTest do
 
     assert issue.check == NoRawUnboxedRun
     assert issue.line_no == 5
+  end
+
+  test "still reports raw commits when helper configuration is incomplete" do
+    source = to_source_file("Sandbox.unboxed_run(Repo, fn -> :ok end)")
+
+    for params <- [
+          [commit_helpers: []],
+          [commit_helper_module: Acme.DB, commit_helpers: []],
+          [commit_helper_module: nil, commit_helpers: [:commit]]
+        ] do
+      assert [issue] = run_check(source, NoRawUnboxedRun, params)
+      assert issue.message =~ "Use a commit helper and arrange cleanup."
+    end
   end
 
   test "reports each raw call" do
@@ -227,8 +239,7 @@ defmodule CredoSnowplow.NoRawUnboxedRunTest do
                |> run_check(NoRawUnboxedRun, @params)
 
       assert issue.message ==
-               "Commit through Acme.DbRace.commit_now/1, not Sandbox.unboxed_run: " <>
-                 "it deletes the rows the test commits when the test exits."
+               "Sandbox.unboxed_run can leave committed rows behind. Use Acme.DbRace.commit_now and arrange cleanup."
     end
 
     test "does not report the default helpers" do

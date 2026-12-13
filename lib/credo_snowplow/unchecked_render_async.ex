@@ -46,7 +46,7 @@ defmodule CredoSnowplow.UncheckedRenderAsync do
 
   def run(%SourceFile{} = source_file, params \\ []) do
     issue_meta = IssueMeta.for(source_file, params)
-    checked_call = Params.get(params, :render_async_helper, __MODULE__)
+    checked_call = params[:render_async_helper]
 
     source_file
     |> SourceFile.ast()
@@ -102,12 +102,16 @@ defmodule CredoSnowplow.UncheckedRenderAsync do
   end
 
   defp issue(issue_meta, line_no, checked_call) do
-    format_issue(
-      issue_meta,
+    advice =
+      if checked_call do
+        "Use `#{checked_call}` to check the result."
+      else
+        "Check the result for failures after waiting."
+      end
+
+    format_issue(issue_meta,
       line_no: line_no,
-      message:
-        "Use `#{checked_call}`: plain `#{@unchecked_call}` waits only the assert_receive timeout " <>
-          "and swallows async task failures"
+      message: "`#{@unchecked_call}` can hide async task failures. #{advice}"
     )
   end
 end

@@ -3,8 +3,7 @@ defmodule CredoSnowplow.UncheckedRenderAsyncTest do
 
   alias CredoSnowplow.UncheckedRenderAsync
 
-  @message "Use `render_async!`: plain `render_async` waits only the assert_receive timeout " <>
-             "and swallows async task failures"
+  @message "`render_async` can hide async task failures. Check the result for failures after waiting."
 
   test "accepts a render_async!/1" do
     """
@@ -213,8 +212,7 @@ defmodule CredoSnowplow.UncheckedRenderAsyncTest do
                |> run_check(UncheckedRenderAsync, render_async_helper: :await_async!)
 
       assert issue.message ==
-               "Use `await_async!`: plain `render_async` waits only the assert_receive timeout " <>
-                 "and swallows async task failures"
+               "`render_async` can hide async task failures. Use `await_async!` to check the result."
     end
 
     test "no longer names the default helper" do

@@ -123,7 +123,7 @@ defmodule CredoSnowplow.SeedsInAsyncTest do
     format_issue(
       issue_meta,
       line_no: line_no,
-      message: "Seed runs write fixed unique keys and global flags, so they cannot run in an async: true test file."
+      message: "Seed runs can write shared data. Run them in a synchronous test module."
     )
   end
 end

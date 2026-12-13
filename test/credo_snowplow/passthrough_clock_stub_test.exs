@@ -4,7 +4,7 @@ defmodule CredoSnowplow.PassthroughClockStubTest do
   alias CredoSnowplow.PassthroughClockStub
 
   @message "This MyApp.Clock.Mox stub returns the wall clock and freezes nothing. " <>
-             "Use Mox.stub_with(MyApp.Clock.Mox, MyApp.Clock.Real) to reset, or freeze_clock!/1 to freeze."
+             "Freeze all clock functions at the same instant."
 
   @params [clock_mock: Acme.Time.Fake, clock_real: Acme.Time.System, freeze_helper: :pin_time!]
 
@@ -21,7 +21,7 @@ defmodule CredoSnowplow.PassthroughClockStubTest do
              end
              """
              |> to_source_file()
-             |> run_check(PassthroughClockStub)
+             |> run_check(PassthroughClockStub, clock_mock: MyApp.Clock.Mox)
 
     assert issue.check == PassthroughClockStub
     assert issue.line_no == 5
@@ -155,7 +155,7 @@ defmodule CredoSnowplow.PassthroughClockStubTest do
 
       assert issue.message ==
                "This Acme.Time.Fake stub returns the wall clock and freezes nothing. " <>
-                 "Use Mox.stub_with(Acme.Time.Fake, Acme.Time.System) to reset, or pin_time!/1 to freeze."
+                 "Use pin_time!/1 to freeze time. To reset, use Mox.stub_with(Acme.Time.Fake, Acme.Time.System)."
     end
 
     test "does not report a passthrough on the default mock" do

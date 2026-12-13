@@ -21,7 +21,7 @@ defmodule CredoSnowplow.NoWallClockOutsideClockTest do
     assert issue.trigger == "DateTime.now!"
   end
 
-  test "it should name the default clock module in the message" do
+  test "it should suggest an injectable clock when none is configured" do
     assert [issue] =
              """
              defmodule Sample do
@@ -32,10 +32,10 @@ defmodule CredoSnowplow.NoWallClockOutsideClockTest do
              |> run_check(NoWallClockOutsideClock)
 
     assert issue.message ==
-             "Read the zoned wall clock with MyApp.Clock.now!/1 or MyApp.Clock.today/1, not DateTime.now!."
+             "DateTime.now! reads the wall clock. Read the time through an injectable clock."
   end
 
-  test "it should name the configured clock module in the message" do
+  test "it should support a UTC-only clock without assuming zoned functions" do
     assert [issue] =
              """
              defmodule Sample do
@@ -45,7 +45,7 @@ defmodule CredoSnowplow.NoWallClockOutsideClockTest do
              |> to_source_file()
              |> run_check(NoWallClockOutsideClock, clock_module: Acme.Time)
 
-    assert issue.message == "Read the zoned wall clock with Acme.Time.now!/1 or Acme.Time.today/1, not DateTime.now!."
+    assert issue.message == "DateTime.now! reads the wall clock. Read the time through Acme.Time."
   end
 
   test "it should report DateTime.now/2 with a time zone database" do

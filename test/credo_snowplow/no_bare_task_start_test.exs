@@ -21,7 +21,17 @@ defmodule CredoSnowplow.NoBareTaskStartTest do
     assert issue.check == NoBareTaskStart
     assert issue.category == :warning
     assert issue.line_no == 3
-    assert issue.message =~ "MyApp.TaskSupervisor.start_child/2"
+    assert issue.message =~ "Task.Supervisor"
+    refute issue.message =~ "MyApp"
+  end
+
+  test "does not infer a function on a custom supervisor" do
+    assert [issue] =
+             "Task.start(fn -> :ok end)"
+             |> to_source_file()
+             |> run_check(NoBareTaskStart, task_helper_module: Acme.Jobs)
+
+    refute issue.message =~ "Acme.Jobs.start_child"
   end
 
   test "it should report Task.start/3" do

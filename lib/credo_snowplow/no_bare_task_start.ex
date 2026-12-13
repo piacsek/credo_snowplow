@@ -29,7 +29,11 @@ defmodule CredoSnowplow.NoBareTaskStart do
     issue_meta = IssueMeta.for(source_file, params)
 
     helper =
-      "#{inspect(Params.get(params, :task_helper_module, __MODULE__))}.#{Params.get(params, :task_helper, __MODULE__)}/2"
+      if params[:task_helper_module] && params[:task_helper] do
+        "#{inspect(params[:task_helper_module])}.#{params[:task_helper]}/2"
+      else
+        "Task.Supervisor"
+      end
 
     source_file
     |> SourceFile.ast()
@@ -55,7 +59,7 @@ defmodule CredoSnowplow.NoBareTaskStart do
     format_issue(
       issue_meta,
       line_no: line_no,
-      message: "#{call} starts an unsupervised process that outlives the caller; use #{helper}."
+      message: "#{call} starts an unsupervised process that can outlive the caller. Use #{helper}."
     )
   end
 end

@@ -25,8 +25,7 @@ defmodule CredoSnowplow.ObanUniqueConflictWithoutPinnedTimeTest do
     assert issue.line_no == 6
 
     assert issue.message ==
-             "This Oban conflict assertion uses the wall clock for the unique bucket. " <>
-               "Pin :inserted_at on the job or freeze MyApp.Clock.Mox utc_now."
+             "Job inserts can fall in different uniqueness buckets. Pin the same :inserted_at on both jobs."
   end
 
   test "it should report a plain conflict match without assert" do
@@ -315,8 +314,7 @@ defmodule CredoSnowplow.ObanUniqueConflictWithoutPinnedTimeTest do
                |> run_check(ObanUniqueConflictWithoutPinnedTime, @params)
 
       assert issue.message ==
-               "This Oban conflict assertion uses the wall clock for the unique bucket. " <>
-                 "Pin :inserted_at on the job or freeze Acme.Time.Fake utc_now."
+               "Job inserts can fall in different uniqueness buckets. Pin the same :inserted_at on both jobs or freeze Acme.Time.Fake."
     end
 
     test "it should NOT report a test that freezes a configured mock written as its bare alias" do

@@ -16,7 +16,7 @@ defmodule CredoSnowplow.TodayHelperUsesClockTest do
     assert issue.check == TodayHelperUsesClock
     assert issue.category == :warning
     assert issue.line_no == 2
-    assert issue.message == "The today helper today/1 reads the wall clock. Read MyApp.Clock instead."
+    assert issue.message == "The today helper today/1 reads the wall clock. Read an injectable clock instead."
   end
 
   test "reports Date.utc_today/0 inside a private local_today helper with a guard" do

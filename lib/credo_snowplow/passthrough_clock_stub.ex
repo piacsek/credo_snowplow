@@ -81,11 +81,22 @@ defmodule CredoSnowplow.PassthroughClockStub do
   end
 
   defp message(params) do
-    clock_mock = inspect(Params.get(params, :clock_mock, __MODULE__))
-    clock_real = inspect(Params.get(params, :clock_real, __MODULE__))
-    freeze_helper = Params.get(params, :freeze_helper, __MODULE__)
+    mock = if params[:clock_mock], do: inspect(params[:clock_mock]), else: "clock"
 
-    "This #{clock_mock} stub returns the wall clock and freezes nothing. " <>
-      "Use Mox.stub_with(#{clock_mock}, #{clock_real}) to reset, or #{freeze_helper}/1 to freeze."
+    freeze =
+      if params[:freeze_helper] do
+        "Use #{params[:freeze_helper]}/1 to freeze time."
+      else
+        "Freeze all clock functions at the same instant."
+      end
+
+    reset =
+      if params[:clock_mock] && params[:clock_real] do
+        " To reset, use Mox.stub_with(#{mock}, #{inspect(params[:clock_real])})."
+      else
+        ""
+      end
+
+    "This #{mock} stub returns the wall clock and freezes nothing. #{freeze}#{reset}"
   end
 end

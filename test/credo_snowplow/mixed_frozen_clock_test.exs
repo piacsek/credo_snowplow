@@ -19,14 +19,14 @@ defmodule CredoSnowplow.MixedFrozenClockTest do
              end
              """
              |> to_source_file()
-             |> run_check(MixedFrozenClock)
+             |> run_check(MixedFrozenClock, clock_mock: MyApp.Clock.Mox)
 
     assert issue.check == MixedFrozenClock
     assert issue.category == :warning
     assert issue.line_no == 7
 
     assert issue.message ==
-             "This file freezes MyApp.Clock.Mox but reads the wall clock here. Read MyApp.Clock instead."
+             "This file freezes MyApp.Clock.Mox but reads the wall clock here. Read the frozen clock instead."
   end
 
   test "reports Date.utc_today/0 when the clock is frozen through expect and a module attribute" do

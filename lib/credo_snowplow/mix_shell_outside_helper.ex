@@ -23,7 +23,7 @@ defmodule CredoSnowplow.MixShellOutsideHelper do
 
   def run(%SourceFile{} = source_file, params \\ []) do
     issue_meta = IssueMeta.for(source_file, params)
-    helper = inspect(Params.get(params, :mix_shell_helper_module, __MODULE__))
+    helper = if params[:mix_shell_helper_module], do: inspect(params[:mix_shell_helper_module]), else: "a helper"
 
     source_file
     |> SourceFile.ast()
@@ -44,9 +44,7 @@ defmodule CredoSnowplow.MixShellOutsideHelper do
   defp issue(issue_meta, line_no, helper) do
     format_issue(issue_meta,
       line_no: line_no,
-      message:
-        "Mix.shell/1 is global and outlives this test. Use `setup {#{helper}, :use_process}` " <>
-          "or `#{helper}.use_io(%{})`, which restore the previous shell on exit."
+      message: "Mix.shell/1 changes the global shell. Use #{helper} to save and restore the previous shell on exit."
     )
   end
 end
