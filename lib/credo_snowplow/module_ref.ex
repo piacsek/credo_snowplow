@@ -22,7 +22,7 @@ defmodule CredoSnowplow.ModuleRef do
 
     case atom_tail(parts) do
       [] -> false
-      ^parts -> trailing?(parts, segments) or trailing?(expand(parts, aliases), segments)
+      ^parts -> trailing?(expand(parts, aliases), segments)
       tail -> trailing?(tail, segments)
     end
   end

@@ -40,8 +40,9 @@ with `MyApp` defaults. Set them on the check's tuple:
 ```
 
 The checks that look for the repo (`DdlInAsyncTest`, `ConstantAdvisoryLock`, `NoMigrationTests`, `OnExitDb`)
-match any module whose name ends in `Repo` by default. A project whose repo is named differently, such as
-`MyApp.ReadRepo`, sets `repo_modules: [MyApp.ReadRepo]` on each of them.
+match any module whose last segment is `Repo` by default, such as `MyApp.Repo`, but not `MyApp.ReadRepo`.
+Setting `repo_modules:` replaces that default, so a project with a second repo lists both, for example
+`repo_modules: [Repo, MyApp.ReadRepo]`, on each of them.
 
 The project lists each check's params and defaults with:
 

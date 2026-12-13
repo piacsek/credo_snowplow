@@ -1012,4 +1012,24 @@ defmodule CredoSnowplow.EnvWriteWithoutRestoreTest do
     |> run_check(EnvWriteWithoutRestore, restoring_helpers: [Acme.EnvHelper])
     |> refute_issues()
   end
+
+  test "reports a write when the file aliases a different module with the helper's short name" do
+    assert [issue] =
+             """
+             defmodule SomeTest do
+               use ExUnit.Case
+
+               alias Other.EnvHelper
+
+               test "sets env" do
+                 EnvHelper.noop()
+                 System.put_env("A", "1")
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(EnvWriteWithoutRestore, restoring_helpers: [Acme.EnvHelper])
+
+    assert issue.line_no == 8
+  end
 end
