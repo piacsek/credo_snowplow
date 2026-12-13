@@ -50,7 +50,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
     ]
 
   alias Credo.Execution.ExecutionIssues
-  alias CredoSnowplow.AsyncTestFile
+  alias CredoSnowplow.Helpers.AsyncTestFile
 
   @insert_factory_calls [:insert, :insert!, :insert_list]
   @build_calls [:build, :build_list]

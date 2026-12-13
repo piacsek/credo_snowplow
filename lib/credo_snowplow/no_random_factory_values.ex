@@ -21,7 +21,7 @@ defmodule CredoSnowplow.NoRandomFactoryValues do
       """
     ]
 
-  alias CredoSnowplow.RandomCall
+  alias CredoSnowplow.Helpers.RandomCall
 
   def run(%SourceFile{} = source_file, params \\ []) do
     issue_meta = IssueMeta.for(source_file, params)

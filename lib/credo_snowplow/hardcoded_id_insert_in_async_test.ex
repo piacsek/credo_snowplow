@@ -21,7 +21,7 @@ defmodule CredoSnowplow.HardcodedIdInsertInAsyncTest do
       """
     ]
 
-  alias CredoSnowplow.AsyncTestFile
+  alias CredoSnowplow.Helpers.AsyncTestFile
 
   @factory_insert_calls [:insert, :insert!]
   @list_insert_calls [:insert_list]

@@ -22,8 +22,8 @@ defmodule CredoSnowplow.FunWithFlagsWriteWithAsync do
       ]
     ]
 
-  alias CredoSnowplow.AsyncTestFile
-  alias CredoSnowplow.ModuleRef
+  alias CredoSnowplow.Helpers.AsyncTestFile
+  alias CredoSnowplow.Helpers.ModuleRef
 
   @write_functions [:enable, :disable, :clear]
 

@@ -1,4 +1,6 @@
-defmodule CredoSnowplow.RandomCall do
+defmodule CredoSnowplow.Helpers.RandomCall do
+  @moduledoc false
+
   @enum_functions [:random, :shuffle, :take_random]
   @rand_functions [:uniform, :uniform_real]
 

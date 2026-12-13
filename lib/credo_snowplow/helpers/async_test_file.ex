@@ -1,4 +1,6 @@
-defmodule CredoSnowplow.AsyncTestFile do
+defmodule CredoSnowplow.Helpers.AsyncTestFile do
+  @moduledoc false
+
   @async_true_opt {:async, true}
 
   def async_true?(ast) do

@@ -1,7 +1,7 @@
-defmodule CredoSnowplow.AsyncTestFileTest do
+defmodule CredoSnowplow.Helpers.AsyncTestFileTest do
   use ExUnit.Case, async: true
 
-  alias CredoSnowplow.AsyncTestFile
+  alias CredoSnowplow.Helpers.AsyncTestFile
 
   describe "async_true?/1" do
     test "is true for a case used with async: true" do

@@ -26,11 +26,34 @@ defmodule CredoSnowplow.ExampleCredoTest do
     assert Enum.reject(check_modules(), &File.regular?(test_file(&1))) == []
   end
 
+  test "keeps every module that is not a check in the helpers namespace" do
+    assert Enum.reject(helper_modules(), &helpers_namespace?/1) == []
+  end
+
+  test "hides every module that is not a check from the docs" do
+    assert Enum.reject(helper_modules(), &hidden_from_docs?/1) == []
+  end
+
   defp check_modules do
     :credo_snowplow
     |> Application.spec(:modules)
     |> Enum.filter(&(Code.ensure_loaded?(&1) and function_exported?(&1, :run, 2)))
     |> Enum.sort()
+  end
+
+  defp helper_modules do
+    :credo_snowplow
+    |> Application.spec(:modules)
+    |> Kernel.--(check_modules())
+    |> Enum.sort()
+  end
+
+  defp helpers_namespace?(module) do
+    match?(["CredoSnowplow", "Helpers", _], Module.split(module))
+  end
+
+  defp hidden_from_docs?(module) do
+    match?({:docs_v1, _, _, _, :hidden, _, _}, Code.fetch_docs(module))
   end
 
   defp listed_modules(extra) do

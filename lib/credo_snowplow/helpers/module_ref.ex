@@ -1,4 +1,6 @@
-defmodule CredoSnowplow.ModuleRef do
+defmodule CredoSnowplow.Helpers.ModuleRef do
+  @moduledoc false
+
   def aliases(ast) do
     ast
     |> Macro.prewalk(%{}, fn

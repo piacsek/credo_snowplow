@@ -14,7 +14,7 @@ defmodule CredoSnowplow.MockWithAsync do
       """
     ]
 
-  alias CredoSnowplow.AsyncTestFile
+  alias CredoSnowplow.Helpers.AsyncTestFile
 
   @mock_module :Mock
 

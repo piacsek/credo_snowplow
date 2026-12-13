@@ -33,7 +33,7 @@ defmodule CredoSnowplow.EnvWriteWithoutRestore do
       ]
     ]
 
-  alias CredoSnowplow.ModuleRef
+  alias CredoSnowplow.Helpers.ModuleRef
 
   @env_writes %{
     Application: [:put_env, :delete_env, :put_all_env],
