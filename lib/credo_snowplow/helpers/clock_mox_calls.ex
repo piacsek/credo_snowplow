@@ -82,7 +82,7 @@ defmodule CredoSnowplow.Helpers.ClockMoxCalls do
     end
   end
 
-  def alias_of?({:__aliases__, _, parts}, module) do
+  def alias_of?({:__aliases__, _, parts}, module) when not is_nil(module) do
     segments = module |> Module.split() |> Enum.map(&String.to_atom/1)
 
     length(parts) >= min_segments(segments) and ModuleRef.suffix?(parts, segments)

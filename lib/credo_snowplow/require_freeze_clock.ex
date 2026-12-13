@@ -4,15 +4,15 @@ defmodule CredoSnowplow.RequireFreezeClock do
     category: :warning,
     exit_status: 3,
     param_defaults: [
-      clock_module: MyApp.Clock,
-      clock_mock: MyApp.Clock.Mox,
-      clock_real: MyApp.Clock.Real,
-      freeze_helper: :freeze_clock!,
-      freeze_helper_module: MyApp.ClockHelpers
+      clock_module: nil,
+      clock_mock: nil,
+      clock_real: nil,
+      freeze_helper: nil,
+      freeze_helper_module: nil
     ],
     explanations: [
       check: """
-      Tests freeze the clock module only through the freeze helper (by default
+      Tests freeze the clock module only through the freeze helper (for example
       `MyApp.ClockHelpers.freeze_clock!/1`).
 
       Mox stubs are per function and arity. A test that stubs `utc_now/0` alone still gets the
@@ -20,8 +20,9 @@ defmodule CredoSnowplow.RequireFreezeClock do
       `utc_now` with different literals sees two different days. The freeze helper stubs all
       three from one instant (or from one function, for a clock the test moves).
 
-      `Mox.stub_with(MyApp.Clock.Mox, MyApp.Clock.Real)` stays allowed: it resets the
-      clock to real time.
+      Set `clock_real` to allow resets with `Mox.stub_with/2`. For example, when
+      `clock_real` is `MyApp.Clock.Real`, `Mox.stub_with(MyApp.Clock.Mox, MyApp.Clock.Real)`
+      resets the configured mock to real time.
 
       Mocks and real clocks are matched when the written alias is a trailing part of the
       configured module, so `alias MyApp.Clock` followed by `Clock.Mox`, or

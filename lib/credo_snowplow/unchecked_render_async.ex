@@ -3,10 +3,10 @@ defmodule CredoSnowplow.UncheckedRenderAsync do
     base_priority: :high,
     category: :warning,
     exit_status: 3,
-    param_defaults: [render_async_helper: :render_async!],
+    param_defaults: [render_async_helper: nil],
     explanations: [
       check: """
-      Wait on async LiveView work with a checked project helper (by default
+      Wait on async LiveView work with a checked project helper (for example
       `render_async!/2`), not with a plain `render_async/2`.
 
       The checked helper is not part of `Phoenix.LiveViewTest`: it is a project

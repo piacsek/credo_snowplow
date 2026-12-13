@@ -3,7 +3,7 @@ defmodule CredoSnowplow.RefuteShortLiteralMatch do
     base_priority: :high,
     category: :warning,
     exit_status: 3,
-    param_defaults: [render_async_helper: :render_async!],
+    param_defaults: [render_async_helper: nil],
     explanations: [
       check: """
       A refute of a short literal against a whole rendered page or blob fails by chance.
@@ -25,7 +25,7 @@ defmodule CredoSnowplow.RefuteShortLiteralMatch do
         * a decoded field: `assert Jason.decode!(raw)["comments"] == []`
 
       The haystack is a call to `live`, `live_isolated`, `render`, the `render_*` event
-      helpers, the project's checked render_async helper (by default `render_async!`),
+      helpers, the project's checked render_async helper (for example `render_async!`),
       `render_isolated_component`, `html_response`, `response`, `inspect`,
       `Kernel.inspect`, `Jason.encode!` or `conn.resp_body`, or a variable bound from one of
       those in the same test, in a `for` generator over a list of them, or as the argument
@@ -76,7 +76,7 @@ defmodule CredoSnowplow.RefuteShortLiteralMatch do
     issue_meta = IssueMeta.for(source_file, params)
     ast = SourceFile.ast(source_file)
     attributes = string_attributes(ast)
-    page_calls = [Params.get(params, :render_async_helper, __MODULE__) | @page_calls]
+    page_calls = @page_calls ++ List.wrap(Params.get(params, :render_async_helper, __MODULE__))
     scopes = scopes(ast)
     helper_params = helper_params(scopes, page_calls)
 

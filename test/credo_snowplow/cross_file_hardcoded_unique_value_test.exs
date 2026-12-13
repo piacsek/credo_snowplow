@@ -13,11 +13,27 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
     scoped_unique_fields: %{{"store", :code} => {:address, :country, "FR"}}
   ]
 
-  @admin_users [owner_tables: %{"user" => "users", "admin_user" => "users"}]
+  @users [
+    owner_tables: %{"user" => "users", "account" => "accounts"},
+    unique_fields: %{"users" => [:email, :username], "accounts" => [:email]}
+  ]
+  @admin_users [owner_tables: %{"user" => "users", "admin_user" => "users"}, unique_fields: @users[:unique_fields]]
+
+  test "does not infer tables or unique fields from user and account factories" do
+    source =
+      async_file("""
+      insert(:user, email: "user@example.com", username: "member")
+      insert(:account, email: "account@example.com", subdomain: "shop")
+      """)
+
+    files = [{"test/a_test.exs", source}, {"test/b_test.exs", source}]
+    refute_issues(run_on(files, []))
+    refute_issues(run_on(files, unique_fields: %{"users" => [:email]}))
+  end
 
   test "reports a user email literal inserted by two async files" do
     issues =
-      run_on([
+      run_on_users([
         {"test/a_test.exs", async_file("insert(:user, email: \"alice@example.com\")")},
         {"test/b_test.exs", async_file("insert(:user, email: \"alice@example.com\")")}
       ])
@@ -34,7 +50,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
 
   test "does not report the same literal used twice inside one file" do
     refute_issues(
-      run_on([
+      run_on_users([
         {"test/a_test.exs",
          async_file("""
          insert(:user, email: "alice@example.com")
@@ -47,7 +63,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
 
   test "does not report when the other file is sync" do
     refute_issues(
-      run_on([
+      run_on_users([
         {"test/a_test.exs", async_file("insert(:user, email: \"alice@example.com\")")},
         {"test/b_test.exs", sync_file("insert(:user, email: \"alice@example.com\")")}
       ])
@@ -56,7 +72,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
 
   test "does not report an email on a factory without a unique email index" do
     refute_issues(
-      run_on([
+      run_on_users([
         {"test/a_test.exs", async_file("insert(:post, email: \"alice@example.com\")")},
         {"test/b_test.exs", async_file("insert(:post, email: \"alice@example.com\")")}
       ])
@@ -65,7 +81,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
 
   test "does not report the same value on different factories" do
     refute_issues(
-      run_on([
+      run_on_users([
         {"test/a_test.exs", async_file("insert(:user, email: \"alice@example.com\")")},
         {"test/b_test.exs", async_file("insert(:account, email: \"alice@example.com\")")}
       ])
@@ -74,7 +90,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
 
   test "does not report interpolated values" do
     refute_issues(
-      run_on([
+      run_on_users([
         {"test/a_test.exs", async_file("insert(:user, email: \"alice-\#{n}@example.com\")")},
         {"test/b_test.exs", async_file("insert(:user, email: \"alice-\#{n}@example.com\")")}
       ])
@@ -85,7 +101,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
     nested = "insert(:membership, account: build(:account, email: \"admin@example.com\"))"
 
     assert [_first, _second] =
-             run_on([
+             run_on_users([
                {"test/a_test.exs", async_file(nested)},
                {"test/b_test.exs", async_file(nested)}
              ])
@@ -93,7 +109,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
 
   test "reports a username literal across files" do
     assert [_first, _second] =
-             run_on([
+             run_on_users([
                {"test/a_test.exs", async_file("insert(:user, username: \"alice\")")},
                {"test/b_test.exs", async_file("insert(:user, %{username: \"alice\"})")}
              ])
@@ -113,7 +129,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
     """
 
     assert [_first, _second] =
-             run_on([
+             run_on_users([
                {"test/a_test.exs", attribute_file},
                {"test/b_test.exs", async_file("insert(:user, username: \"alice-1\")")}
              ])
@@ -198,7 +214,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
 
   test "reports a struct literal passed to Repo.insert" do
     assert [_first, _second] =
-             run_on([
+             run_on_users([
                {"test/a_test.exs", async_file("Repo.insert!(%MyApp.User{email: \"x@example.com\"})")},
                {"test/b_test.exs", async_file("insert(:user, email: \"x@example.com\")")}
              ])
@@ -206,7 +222,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
 
   test "does not report an in-memory struct that is never inserted" do
     refute_issues(
-      run_on([
+      run_on_users([
         {"test/a_test.exs", async_file("user = %MyApp.User{username: \"abc123\"}")},
         {"test/b_test.exs", async_file("insert(:user, username: \"abc123\")")}
       ])
@@ -215,7 +231,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
 
   test "does not report a build that is never inserted" do
     refute_issues(
-      run_on([
+      run_on_users([
         {"test/a_test.exs", async_file("build(:user, email: \"alice@example.com\")")},
         {"test/b_test.exs", async_file("build(:user, email: \"alice@example.com\")")}
       ])
@@ -224,7 +240,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
 
   test "does not report a build_list that is never inserted" do
     refute_issues(
-      run_on([
+      run_on_users([
         {"test/a_test.exs", async_file("build_list(2, :user, email: \"alice@example.com\")")},
         {"test/b_test.exs", async_file("insert(:user, email: \"alice@example.com\")")}
       ])
@@ -235,7 +251,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
     create = "{:ok, _} = Accounts.create_user(params_for(:user, email: \"alice@example.com\"))"
 
     assert [_first, _second] =
-             run_on([
+             run_on_users([
                {"test/a_test.exs", async_file(create)},
                {"test/b_test.exs", async_file(create)}
              ])
@@ -245,7 +261,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
     request = "post(conn, \"/users\", user: params_for(:user, email: \"alice@example.com\"))"
 
     assert [_first, _second] =
-             run_on([
+             run_on_users([
                {"test/a_test.exs", async_file(request)},
                {"test/b_test.exs", async_file(request)}
              ])
@@ -256,7 +272,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
       "view |> form(\"#f\", user: string_params_for(:user, email: \"alice@example.com\")) |> render_submit()"
 
     assert [_first, _second] =
-             run_on([
+             run_on_users([
                {"test/a_test.exs", async_file(submit)},
                {"test/b_test.exs", async_file(submit)}
              ])
@@ -266,7 +282,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
     inserted = "user = build(:user, email: \"alice@example.com\")\nRepo.insert!(user)"
 
     assert [_first, _second] =
-             run_on([
+             run_on_users([
                {"test/a_test.exs", async_file(inserted)},
                {"test/b_test.exs", async_file(inserted)}
              ])
@@ -276,7 +292,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
     inserted = "user = build(:user, email: \"alice@example.com\")\nuser |> Repo.insert!()"
 
     assert [_first, _second] =
-             run_on([
+             run_on_users([
                {"test/a_test.exs", async_file(inserted)},
                {"test/b_test.exs", async_file(inserted)}
              ])
@@ -284,7 +300,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
 
   test "does not report a build bound to a variable that is never inserted" do
     refute_issues(
-      run_on([
+      run_on_users([
         {"test/a_test.exs", async_file("user = build(:user, email: \"alice@example.com\")\nrender(user)")},
         {"test/b_test.exs", async_file("user = build(:user, email: \"alice@example.com\")\nrender(user)")}
       ])
@@ -295,7 +311,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
     read = "user = build(:user, email: \"alice@example.com\")\nassert user.email == \"alice@example.com\""
 
     refute_issues(
-      run_on([
+      run_on_users([
         {"test/a_test.exs", async_file(read)},
         {"test/b_test.exs", async_file(read)}
       ])
@@ -306,7 +322,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
     inserted = "user = build(:user, email: \"alice@example.com\") |> with_avatar()\ninsert(user)"
 
     assert [_first, _second] =
-             run_on([
+             run_on_users([
                {"test/a_test.exs", async_file(inserted)},
                {"test/b_test.exs", async_file(inserted)}
              ])
@@ -316,7 +332,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
     inserted = "user = build(:user, email: \"alice@example.com\")\nRepo.insert!(%{user | name: \"x\"})"
 
     assert [_first, _second] =
-             run_on([
+             run_on_users([
                {"test/a_test.exs", async_file(inserted)},
                {"test/b_test.exs", async_file(inserted)}
              ])
@@ -326,7 +342,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
     inserted = "users = [build(:user, email: \"alice@example.com\")]\nEnum.each(users, &Repo.insert!/1)"
 
     assert [_first, _second] =
-             run_on([
+             run_on_users([
                {"test/a_test.exs", async_file(inserted)},
                {"test/b_test.exs", async_file(inserted)}
              ])
@@ -334,7 +350,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
 
   test "reports a build piped into Repo.insert!" do
     assert [_first, _second] =
-             run_on([
+             run_on_users([
                {"test/a_test.exs", async_file(":user |> build(email: \"alice@example.com\") |> Repo.insert!()")},
                {"test/b_test.exs", async_file("insert(:user, email: \"alice@example.com\")")}
              ])
@@ -342,7 +358,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
 
   test "reports a struct passed to Repo.insert_or_update" do
     assert [_first, _second] =
-             run_on([
+             run_on_users([
                {"test/a_test.exs", async_file("Repo.insert_or_update(%MyApp.User{email: \"alice@example.com\"})")},
                {"test/b_test.exs", async_file("insert(:user, email: \"alice@example.com\")")}
              ])
@@ -350,7 +366,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
 
   test "reports a build passed to Repo.insert" do
     assert [_first, _second] =
-             run_on([
+             run_on_users([
                {"test/a_test.exs", async_file("Repo.insert(build(:user, email: \"alice@example.com\"))")},
                {"test/b_test.exs", async_file("insert(:user, email: \"alice@example.com\")")}
              ])
@@ -358,7 +374,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
 
   test "reports a factory piped into insert" do
     assert [_first, _second] =
-             run_on([
+             run_on_users([
                {"test/a_test.exs", async_file(":user |> insert(email: \"alice@example.com\")")},
                {"test/b_test.exs", async_file("insert(:user, email: \"alice@example.com\")")}
              ])
@@ -366,7 +382,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
 
   test "reports a struct piped into Repo.insert!" do
     assert [_first, _second] =
-             run_on([
+             run_on_users([
                {"test/a_test.exs", async_file("%MyApp.User{email: \"alice@example.com\"} |> Repo.insert!()")},
                {"test/b_test.exs", async_file("insert(:user, email: \"alice@example.com\")")}
              ])
@@ -396,7 +412,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
 
   test "does not map an admin user to the users table by default" do
     refute_issues(
-      run_on([
+      run_on_users([
         {"test/a_test.exs", async_file("insert(:admin_user, username: \"alice\")")},
         {"test/b_test.exs", async_file("insert(:user, username: \"alice\")")}
       ])
@@ -422,7 +438,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
                  {"test/a_test.exs", async_file("insert(:account, id: \"acct-1\")")},
                  {"test/b_test.exs", async_file("insert(:account, id: \"acct-1\")")}
                ],
-               string_id_owners: ["accounts"]
+               string_id_owners: ["account"]
              )
   end
 
@@ -514,18 +530,20 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
                    {"test/a_test.exs", async_file("insert(:member, email: \"alice@example.com\")")},
                    {"test/b_test.exs", async_file("insert(:member, email: \"alice@example.com\")")}
                  ],
-                 owner_tables: %{"member" => "users"}
+                 owner_tables: %{"member" => "users"},
+                 unique_fields: %{"users" => [:email]}
                )
     end
 
-    test "does not map the default factories" do
+    test "does not map unconfigured factories" do
       refute_issues(
         run_on(
           [
             {"test/a_test.exs", async_file("insert(:user, email: \"alice@example.com\")")},
             {"test/b_test.exs", async_file("insert(:user, email: \"alice@example.com\")")}
           ],
-          owner_tables: %{"member" => "users"}
+          owner_tables: %{"member" => "users"},
+          unique_fields: %{"users" => [:email]}
         )
       )
     end
@@ -543,7 +561,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
                )
     end
 
-    test "does not report a default column" do
+    test "does not report an unconfigured column" do
       refute_issues(
         run_on(
           [
@@ -647,6 +665,8 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
                )
     end
   end
+
+  defp run_on_users(files), do: run_on(files, @users)
 
   defp run_on(files, params \\ []) do
     files

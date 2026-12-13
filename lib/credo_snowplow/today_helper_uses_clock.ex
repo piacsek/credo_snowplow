@@ -3,12 +3,12 @@ defmodule CredoSnowplow.TodayHelperUsesClock do
     base_priority: :high,
     category: :warning,
     exit_status: 3,
-    param_defaults: [clock_module: MyApp.Clock],
+    param_defaults: [clock_module: nil],
     explanations: [
       check: """
       A function whose name contains `today` (other than a `?` predicate), or a function
       named `local_date`, decides what "today" is for a user or an account in its time zone.
-      It must read the time through the clock module (by default `MyApp.Clock.utc_now/0` or
+      It must read the time through the clock module (for example `MyApp.Clock.utc_now/0` or
       `MyApp.Clock.utc_today/0`), never through `DateTime.utc_now`, `Date.utc_today` or
       `DateTime.now`, in its body or in a default argument.
 

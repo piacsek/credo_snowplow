@@ -7,7 +7,7 @@ defmodule CredoSnowplow.ConfirmFormWithoutBarrier do
       confirm_selector: "#confirm-dialog-form",
       redirect_helper: :await_redirect,
       patch_helper: :await_patch,
-      render_async_helper: :render_async!
+      render_async_helper: nil
     ],
     explanations: [
       check: """
@@ -23,13 +23,13 @@ defmodule CredoSnowplow.ConfirmFormWithoutBarrier do
       process that does not drain the old one's mailbox). A bare `assert_redirect` or
       `assert_patch` only waits for its timeout, so a slow action fails it.
 
-      Follow every confirm form submit (by default on `#confirm-dialog-form`) with a
+      Follow every confirm form submit (for example on `#confirm-dialog-form`) with a
       barrier on the view:
 
           view |> form("#confirm-dialog-form", params) |> render_submit()
           await_redirect(view, ~p"/admin/users")
 
-      The redirect and patch helpers (by default `await_redirect/1,2` and
+      The redirect and patch helpers (for example `await_redirect/1,2` and
       `await_patch/1,2`) are project test helpers that ping the LiveView
       behind the queued action before asserting the navigation. When the action
       stays on the page, `render(view)` or `has_element?/2,3` is the barrier.
@@ -89,7 +89,8 @@ defmodule CredoSnowplow.ConfirmFormWithoutBarrier do
       selector: Params.get(params, :confirm_selector, __MODULE__),
       redirect_helper: params[:redirect_helper],
       patch_helper: params[:patch_helper],
-      barriers: [redirect_helper, patch_helper, Params.get(params, :render_async_helper, __MODULE__) | @barriers]
+      barriers:
+        [redirect_helper, patch_helper | @barriers] ++ List.wrap(Params.get(params, :render_async_helper, __MODULE__))
     }
   end
 

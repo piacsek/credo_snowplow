@@ -3,19 +3,16 @@ defmodule CredoSnowplow.NoWallClockOutsideClock do
     base_priority: :high,
     category: :warning,
     exit_status: 3,
-    param_defaults: [clock_module: MyApp.Clock],
+    param_defaults: [clock_module: nil],
     explanations: [
       check: """
-      Production code reads "now" and "today" in a time zone through the project's clock module:
-
-          MyApp.Clock.now!(time_zone)
-          MyApp.Clock.today(time_zone)
+      Use an injectable clock or pass the current instant into production code.
+      Set `clock_module` to name the project's clock in findings.
 
       `DateTime.now/1,2`, `DateTime.now!/1,2`, `Calendar.DateTime.now!/1`, `Timex.now/0,1`
       and `Timex.today/0,1` read the wall clock directly. Tests cannot freeze them, so a
       test that passes a literal date as "today or later" keeps passing until the calendar
-      reaches that date, and then fails for everyone. The clock module builds on
-      `utc_now/0`, which tests freeze through its Mox mock.
+      reaches that date, and then fails for everyone.
 
       Exclude the clock module's own file from this check with `files: %{excluded: [...]}`.
       `DateTime.utc_now/0` and `Date.utc_today/0` are not flagged.

@@ -3,6 +3,7 @@ defmodule CredoSnowplow.SeedsInAsyncTestTest do
 
   alias CredoSnowplow.SeedsInAsyncTest
 
+  @my_app [seeds_module: MyApp.Seeds, seed_function: :seed!]
   @params [seeds_module: Acme.Fixtures, seed_function: :load!]
 
   test "reports MyApp.Seeds.seed! in an async: true file" do
@@ -17,7 +18,7 @@ defmodule CredoSnowplow.SeedsInAsyncTestTest do
              end
              """
              |> to_source_file()
-             |> run_check(SeedsInAsyncTest)
+             |> run_check(SeedsInAsyncTest, @my_app)
 
     assert issue.check == SeedsInAsyncTest
     assert issue.category == :warning
@@ -37,7 +38,7 @@ defmodule CredoSnowplow.SeedsInAsyncTestTest do
              end
              """
              |> to_source_file()
-             |> run_check(SeedsInAsyncTest)
+             |> run_check(SeedsInAsyncTest, @my_app)
 
     assert issue.check == SeedsInAsyncTest
   end
@@ -56,7 +57,7 @@ defmodule CredoSnowplow.SeedsInAsyncTestTest do
              end
              """
              |> to_source_file()
-             |> run_check(SeedsInAsyncTest)
+             |> run_check(SeedsInAsyncTest, @my_app)
 
     assert issue.check == SeedsInAsyncTest
   end
@@ -75,7 +76,7 @@ defmodule CredoSnowplow.SeedsInAsyncTestTest do
              end
              """
              |> to_source_file()
-             |> run_check(SeedsInAsyncTest)
+             |> run_check(SeedsInAsyncTest, @my_app)
 
     assert issue.check == SeedsInAsyncTest
   end
@@ -94,7 +95,7 @@ defmodule CredoSnowplow.SeedsInAsyncTestTest do
              end
              """
              |> to_source_file()
-             |> run_check(SeedsInAsyncTest)
+             |> run_check(SeedsInAsyncTest, @my_app)
 
     assert issue.check == SeedsInAsyncTest
   end
@@ -128,7 +129,7 @@ defmodule CredoSnowplow.SeedsInAsyncTestTest do
     end
     """
     |> to_source_file()
-    |> run_check(SeedsInAsyncTest)
+    |> run_check(SeedsInAsyncTest, @my_app)
     |> refute_issues()
   end
 
@@ -143,7 +144,7 @@ defmodule CredoSnowplow.SeedsInAsyncTestTest do
     end
     """
     |> to_source_file()
-    |> run_check(SeedsInAsyncTest)
+    |> run_check(SeedsInAsyncTest, @my_app)
     |> refute_issues()
   end
 
@@ -159,7 +160,7 @@ defmodule CredoSnowplow.SeedsInAsyncTestTest do
     end
     """
     |> to_source_file()
-    |> run_check(SeedsInAsyncTest)
+    |> run_check(SeedsInAsyncTest, @my_app)
     |> refute_issues()
   end
 
@@ -174,7 +175,7 @@ defmodule CredoSnowplow.SeedsInAsyncTestTest do
     end
     """
     |> to_source_file()
-    |> run_check(SeedsInAsyncTest)
+    |> run_check(SeedsInAsyncTest, @my_app)
     |> refute_issues()
   end
 
@@ -215,7 +216,7 @@ defmodule CredoSnowplow.SeedsInAsyncTestTest do
       assert issue.line_no == 7
     end
 
-    test "does not report the default seeds call" do
+    test "does not report the MyApp seeds call" do
       """
       defmodule SeedsSmokeTest do
         use MyApp.DataCase, async: true

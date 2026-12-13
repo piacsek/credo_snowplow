@@ -5,8 +5,8 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
     category: :warning,
     exit_status: 3,
     param_defaults: [
-      owner_tables: %{"user" => "users", "account" => "accounts"},
-      unique_fields: %{"users" => [:email, :username], "accounts" => [:email, :subdomain]},
+      owner_tables: %{},
+      unique_fields: %{},
       param_map_fields: [],
       string_id_owners: [],
       scoped_unique_fields: %{}

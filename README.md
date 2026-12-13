@@ -129,9 +129,9 @@ files: %{included: ["lib/", "src/", "test/", "web/", "apps/*/lib/", "apps/*/src/
 ## Configure the checks
 
 Set the options alongside `files:` in each check's tuple in `.credo.exs`. Checks do not share
-settings. For example, if the project's mock is `Acme.Clock.Mock`, the default
-`MyApp.Clock.Mox` can cause `RequireFreezeClock` to miss direct stubs. Set `clock_mock:` on
-each check that uses it.
+settings. For example, set `clock_mock:` separately on each check that needs the project's
+clock mock. Set `clock_real:` on `RequireFreezeClock` if tests use `Mox.stub_with/2` to reset
+the mock to its real implementation.
 
 ```elixir
 {CredoSnowplow.RequireFreezeClock,
@@ -145,33 +145,62 @@ each check that uses it.
  ]},
 ```
 
-Replace the `MyApp` placeholders with the project's modules. Review the other defaults against
-the project's helper names, database schema and test conventions.
+### Migrating from 0.1.0
+
+Project-specific modules and helper names are now opt-in. Review any settings you previously
+omitted, even when the project uses the same names as the examples.
+
+- Set `clock_mock` on `MixedFrozenClock`, `PassthroughClockStub` and `RequireFreezeClock`.
+  Set `freeze_helper` on `WallClockWithFreezeClock` and add `freeze_helper_module` for
+  module-qualified calls. Set `catalog_schemas` on `GetOrInsertCatalogRow` to the schemas
+  shared across tests. Disable these checks if they do not apply.
+- For `SeedsInAsyncTest`, set both `seeds_module: Acme.Seeds` and `seed_function: :seed!` to
+  check project seed calls. Seed scripts under `priv/repo*/` are checked without these options.
+- For `NoRawUnboxedRun` and `SandboxModeInAsyncTest`, configure both
+  `commit_helper_module: Acme.DbHelpers` and `commit_helpers: [:committed]` to check project
+  wrappers. Standard sandbox calls are still checked without a wrapper. In `OnExitDb`, either
+  option independently exempts callbacks referencing that module or calling a listed function.
+- Set custom task and render helpers explicitly, such as `task_helpers: [:start_background]`
+  and `render_async_helper: :render_async!`, on the relevant checks.
+- `CrossFileHardcodedUniqueValue` still checks repeated integer and UUID IDs. Configure
+  additional unique columns from the project's actual constraints. For example, if two
+  factories write to the same table with a unique email column, use the following entry.
+
+```elixir
+{CredoSnowplow.CrossFileHardcodedUniqueValue,
+ [
+   files: %{included: ["test/**/*.exs"]},
+   owner_tables: %{"user" => "users", "admin_user" => "users"},
+   unique_fields: %{"users" => [:email]}
+ ]},
+```
+
+### Options and defaults
 
 | Check (under `CredoSnowplow`) | Options and defaults |
 | --- | --- |
-| `ConfirmFormWithoutBarrier` | `confirm_selector: "#confirm-dialog-form"`, `redirect_helper: :await_redirect`, `patch_helper: :await_patch`, `render_async_helper: :render_async!` |
+| `ConfirmFormWithoutBarrier` | `confirm_selector: "#confirm-dialog-form"`, `redirect_helper: :await_redirect`, `patch_helper: :await_patch`, `render_async_helper: nil` |
 | `ConstantAdvisoryLock`, `DdlInAsyncTest` | `repo_modules: [Repo]` |
-| `CrossFileHardcodedUniqueValue` | `owner_tables: %{"user" => "users", "account" => "accounts"}`, `unique_fields: %{"users" => [:email, :username], "accounts" => [:email, :subdomain]}`, `param_map_fields: []`, `string_id_owners: []`, `scoped_unique_fields: %{}` |
+| `CrossFileHardcodedUniqueValue` | `owner_tables: %{}`, `unique_fields: %{}`, `param_map_fields: []`, `string_id_owners: []`, `scoped_unique_fields: %{}` |
 | `EnvWriteWithoutRestore` | `restoring_helpers: []` |
 | `FunWithFlagsWriteWithAsync` | `flag_module: FunWithFlags` |
-| `GetOrInsertCatalogRow` | `catalog_schemas: [MyApp.Geo.Country, MyApp.Billing.Currency, MyApp.Accounts.Role]` |
+| `GetOrInsertCatalogRow` | `catalog_schemas: []` |
 | `GlobalStateWithAsync` | `sync_only: []` |
-| `MixShellOutsideHelper` | `mix_shell_helper_module: MyApp.MixShellHelpers` |
-| `MixedFrozenClock` | `clock_module: MyApp.Clock`, `clock_mock: MyApp.Clock.Mox` |
-| `NoBareTaskInLiveView` | `render_async_helper: :render_async!`, `task_helpers: [:start_background]` |
-| `NoBareTaskStart` | `task_helper_module: MyApp.TaskSupervisor`, `task_helper: :start_child` |
+| `MixShellOutsideHelper` | `mix_shell_helper_module: nil` |
+| `MixedFrozenClock` | `clock_module: nil`, `clock_mock: nil` |
+| `NoBareTaskInLiveView` | `render_async_helper: nil`, `task_helpers: []` |
+| `NoBareTaskStart` | `task_helper_module: nil`, `task_helper: nil` |
 | `NoMigrationTests` | `repo_modules: [Repo]`, `migration_paths: ["repo/migrations"]` |
-| `NoRawUnboxedRun`, `SandboxModeInAsyncTest` | `commit_helper_module: MyApp.CommitHelpers`, `commit_helpers: [:committed]` |
-| `NoWallClockInFactories`, `NoWallClockOutsideClock`, `TodayHelperUsesClock` | `clock_module: MyApp.Clock` |
-| `ObanUniqueConflictWithoutPinnedTime` | `clock_mock: MyApp.Clock.Mox` |
-| `OnExitDb` | `repo_modules: [Repo]`, `flag_module: FunWithFlags`, `db_aliases: [:SQL]`, `db_imports: [:insert, :insert!, :insert_list, :insert_pair]`, `commit_helper_module: MyApp.CommitHelpers`, `commit_helpers: [:committed]` |
-| `PassthroughClockStub` | `clock_mock: MyApp.Clock.Mox`, `clock_real: MyApp.Clock.Real`, `freeze_helper: :freeze_clock!` |
-| `RefuteShortLiteralMatch`, `ShortBarrierTimeout`, `UncheckedRenderAsync` | `render_async_helper: :render_async!` |
-| `RequireFreezeClock` | `clock_module: MyApp.Clock`, `clock_mock: MyApp.Clock.Mox`, `clock_real: MyApp.Clock.Real`, `freeze_helper: :freeze_clock!`, `freeze_helper_module: MyApp.ClockHelpers` |
-| `SeedsInAsyncTest` | `seeds_module: MyApp.Seeds`, `seed_function: :seed!` |
+| `NoRawUnboxedRun`, `SandboxModeInAsyncTest` | `commit_helper_module: nil`, `commit_helpers: []` |
+| `NoWallClockInFactories`, `NoWallClockOutsideClock`, `TodayHelperUsesClock` | `clock_module: nil` |
+| `ObanUniqueConflictWithoutPinnedTime` | `clock_mock: nil` |
+| `OnExitDb` | `repo_modules: [Repo]`, `flag_module: FunWithFlags`, `db_aliases: [:SQL]`, `db_imports: [:insert, :insert!, :insert_list, :insert_pair]`, `commit_helper_module: nil`, `commit_helpers: []` |
+| `PassthroughClockStub` | `clock_mock: nil`, `clock_real: nil`, `freeze_helper: nil` |
+| `RefuteShortLiteralMatch`, `ShortBarrierTimeout`, `UncheckedRenderAsync` | `render_async_helper: nil` |
+| `RequireFreezeClock` | `clock_module: nil`, `clock_mock: nil`, `clock_real: nil`, `freeze_helper: nil`, `freeze_helper_module: nil` |
+| `SeedsInAsyncTest` | `seeds_module: nil`, `seed_function: nil` |
 | `SkipTagRequiresTicket` | `ticket_pattern: "[A-Z][A-Z0-9]+-\\d+"`, `ticket_example: "TICKET-123"`, `quarantine_tag: :quarantine` |
-| `WallClockWithFreezeClock` | `clock_module: MyApp.Clock`, `freeze_helper: :freeze_clock!`, `freeze_helper_module: MyApp.ClockHelpers` |
+| `WallClockWithFreezeClock` | `clock_module: nil`, `freeze_helper: nil`, `freeze_helper_module: nil` |
 
 The checks that look for the repo (`DdlInAsyncTest`, `ConstantAdvisoryLock`, `NoMigrationTests`, `OnExitDb`)
 match any module whose last segment is `Repo` by default, such as `MyApp.Repo`, but not `MyApp.ReadRepo`.

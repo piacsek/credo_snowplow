@@ -3,6 +3,7 @@ defmodule CredoSnowplow.GetOrInsertCatalogRowTest do
 
   alias CredoSnowplow.GetOrInsertCatalogRow
 
+  @my_app [catalog_schemas: [MyApp.Geo.Country, MyApp.Billing.Currency, MyApp.Accounts.Role]]
   @params [catalog_schemas: [Acme.Plans.Plan]]
 
   test "reports a get-or-insert of a catalog row by its full name" do
@@ -17,7 +18,7 @@ defmodule CredoSnowplow.GetOrInsertCatalogRowTest do
              end
              """
              |> to_source_file()
-             |> run_check(GetOrInsertCatalogRow)
+             |> run_check(GetOrInsertCatalogRow, @my_app)
 
     assert issue.check == GetOrInsertCatalogRow
     assert issue.category == :warning
@@ -38,7 +39,7 @@ defmodule CredoSnowplow.GetOrInsertCatalogRowTest do
              end
              """
              |> to_source_file()
-             |> run_check(GetOrInsertCatalogRow)
+             |> run_check(GetOrInsertCatalogRow, @my_app)
 
     assert issue.check == GetOrInsertCatalogRow
   end
@@ -56,7 +57,7 @@ defmodule CredoSnowplow.GetOrInsertCatalogRowTest do
              end
              """
              |> to_source_file()
-             |> run_check(GetOrInsertCatalogRow)
+             |> run_check(GetOrInsertCatalogRow, @my_app)
 
     assert issue.check == GetOrInsertCatalogRow
   end
@@ -73,7 +74,7 @@ defmodule CredoSnowplow.GetOrInsertCatalogRowTest do
              end
              """
              |> to_source_file()
-             |> run_check(GetOrInsertCatalogRow)
+             |> run_check(GetOrInsertCatalogRow, @my_app)
 
     assert issue.check == GetOrInsertCatalogRow
   end
@@ -90,7 +91,7 @@ defmodule CredoSnowplow.GetOrInsertCatalogRowTest do
              end
              """
              |> to_source_file()
-             |> run_check(GetOrInsertCatalogRow)
+             |> run_check(GetOrInsertCatalogRow, @my_app)
 
     assert issue.check == GetOrInsertCatalogRow
   end
@@ -104,7 +105,7 @@ defmodule CredoSnowplow.GetOrInsertCatalogRowTest do
     end
     """
     |> to_source_file()
-    |> run_check(GetOrInsertCatalogRow)
+    |> run_check(GetOrInsertCatalogRow, @my_app)
     |> refute_issues()
   end
 
@@ -120,7 +121,7 @@ defmodule CredoSnowplow.GetOrInsertCatalogRowTest do
     end
     """
     |> to_source_file()
-    |> run_check(GetOrInsertCatalogRow)
+    |> run_check(GetOrInsertCatalogRow, @my_app)
     |> refute_issues()
   end
 
@@ -135,7 +136,7 @@ defmodule CredoSnowplow.GetOrInsertCatalogRowTest do
     end
     """
     |> to_source_file()
-    |> run_check(GetOrInsertCatalogRow)
+    |> run_check(GetOrInsertCatalogRow, @my_app)
     |> refute_issues()
   end
 
@@ -148,7 +149,7 @@ defmodule CredoSnowplow.GetOrInsertCatalogRowTest do
     end
     """
     |> to_source_file()
-    |> run_check(GetOrInsertCatalogRow)
+    |> run_check(GetOrInsertCatalogRow, @my_app)
     |> refute_issues()
   end
 
@@ -170,7 +171,7 @@ defmodule CredoSnowplow.GetOrInsertCatalogRowTest do
       assert issue.line_no == 5
     end
 
-    test "does not report a default catalog schema" do
+    test "does not report a MyApp catalog schema" do
       """
       defmodule SomeTest do
         defp role!(key) do

@@ -3,7 +3,7 @@ defmodule CredoSnowplow.ObanUniqueConflictWithoutPinnedTime do
     base_priority: :high,
     category: :warning,
     exit_status: 3,
-    param_defaults: [clock_mock: MyApp.Clock.Mox],
+    param_defaults: [clock_mock: nil],
     explanations: [
       check: """
       Oban Pro's Smart engine builds a finite-period unique key from an
@@ -16,7 +16,7 @@ defmodule CredoSnowplow.ObanUniqueConflictWithoutPinnedTime do
       A test that matches `conflict?: true` or asserts `job.conflict?` must pin the bucket time: put
       `:inserted_at` on the job changesets (`put_change` or `force_change`),
       directly or in a helper the test calls, or stub `utc_now` on the clock mock
-      (by default `MyApp.Clock.Mox`) when the worker pins `inserted_at` from the
+      (for example `MyApp.Clock.Mox`) when the worker pins `inserted_at` from the
       clock module.
 
       The check cannot see the worker's `unique` options. A worker with

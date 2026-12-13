@@ -352,7 +352,7 @@ defmodule CredoSnowplow.OnExitDbTest do
     end
     """
     |> to_source_file()
-    |> run_check(OnExitDb)
+    |> run_check(OnExitDb, commit_helpers: [:committed])
     |> refute_issues()
   end
 
@@ -369,7 +369,7 @@ defmodule CredoSnowplow.OnExitDbTest do
     end
     """
     |> to_source_file()
-    |> run_check(OnExitDb)
+    |> run_check(OnExitDb, commit_helper_module: MyApp.CommitHelpers)
     |> refute_issues()
   end
 
@@ -524,7 +524,7 @@ defmodule CredoSnowplow.OnExitDbTest do
       |> refute_issues()
     end
 
-    test "reports cleanup through the default commit helper module once the module is configured" do
+    test "reports cleanup through the MyApp commit helper module once the module is configured" do
       assert [issue] =
                """
                defmodule SomeRaceTest do
@@ -594,7 +594,7 @@ defmodule CredoSnowplow.OnExitDbTest do
       |> refute_issues()
     end
 
-    test "reports cleanup through a default commit helper once the helpers are configured" do
+    test "reports cleanup through an unconfigured commit helper once the helpers are configured" do
       assert [issue] =
                """
                defmodule SomeRaceTest do

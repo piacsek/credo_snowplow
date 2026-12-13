@@ -4,13 +4,13 @@ defmodule CredoSnowplow.NoBareTaskInLiveView do
     category: :warning,
     exit_status: 3,
     param_defaults: [
-      render_async_helper: :render_async!,
-      task_helpers: [:start_background]
+      render_async_helper: nil,
+      task_helpers: []
     ],
     explanations: [
       check: """
       LiveViews and LiveComponents must not start background work with `Task.start`,
-      `Task.async`, `Task.Supervisor.*` or a project task helper (by default any
+      `Task.async`, `Task.Supervisor.*` or a project task helper (for example any
       `*.start_background` call). Use `start_async/3` or `assign_async/3` instead.
 
       A bare task sends its result back with `send/2`, so a test has no way to wait
@@ -18,7 +18,7 @@ defmodule CredoSnowplow.NoBareTaskInLiveView do
       the shared database, and a test that injects the result message itself only
       races the real task. `start_async/3` and `assign_async/3` run only once the
       socket is connected, are cancelled with the LiveView, and can be awaited with a
-      checked project helper (by default `render_async!/2`).
+      checked project helper (for example `render_async!/2`).
 
           # before
           MyAppWeb.TaskSupervisor.start_background(fn ->

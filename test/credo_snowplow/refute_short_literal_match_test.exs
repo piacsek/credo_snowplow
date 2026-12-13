@@ -598,7 +598,7 @@ defmodule CredoSnowplow.RefuteShortLiteralMatchTest do
     |> refute_issues()
   end
 
-  test "reports a page bound from the default render_async helper" do
+  test "reports a page bound from a configured render_async helper" do
     """
     defmodule PageTest do
       test "filters" do
@@ -608,7 +608,7 @@ defmodule CredoSnowplow.RefuteShortLiteralMatchTest do
     end
     """
     |> to_source_file()
-    |> run_check(RefuteShortLiteralMatch)
+    |> run_check(RefuteShortLiteralMatch, render_async_helper: :render_async!)
     |> assert_issue()
   end
 
@@ -627,7 +627,7 @@ defmodule CredoSnowplow.RefuteShortLiteralMatchTest do
       |> assert_issue()
     end
 
-    test "no longer treats the default helper as a page" do
+    test "ignores an unconfigured helper" do
       """
       defmodule PageTest do
         test "filters" do

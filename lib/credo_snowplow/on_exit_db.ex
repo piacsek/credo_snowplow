@@ -8,8 +8,8 @@ defmodule CredoSnowplow.OnExitDb do
       flag_module: FunWithFlags,
       db_aliases: [:SQL],
       db_imports: [:insert, :insert!, :insert_list, :insert_pair],
-      commit_helper_module: MyApp.CommitHelpers,
-      commit_helpers: [:committed]
+      commit_helper_module: nil,
+      commit_helpers: []
     ],
     explanations: [
       check: """
@@ -25,9 +25,9 @@ defmodule CredoSnowplow.OnExitDb do
       `:meck`) in the callback.
 
       Cleanup of rows committed outside the sandbox is allowed when the body
-      goes through `Sandbox.unboxed_run`, the commit helper module (by default
+      goes through `Sandbox.unboxed_run`, the commit helper module (for example
       `MyApp.CommitHelpers`, matched on the last segment of its alias) or one of
-      its helpers (by default `committed/1`) called on any module or imported.
+      its helpers (for example `committed/1`) called on any module or imported.
 
       Known blind spots: DB calls hidden behind a local helper function, and
       `on_exit` in `test/support/*.ex`.
@@ -40,7 +40,7 @@ defmodule CredoSnowplow.OnExitDb do
         db_aliases: "Last alias segments of other modules whose calls touch the database, such as `:SQL`.",
         db_imports: "Imported fixture functions that write to the database, such as `:insert`.",
         commit_helper_module:
-          "The module whose helpers commit rows outside the sandbox and clean them up; " <>
+          "The module whose helpers commit rows outside the sandbox; " <>
             "an `on_exit` that references it is not reported.",
         commit_helpers:
           "The functions of the commit helper module that commit rows outside the sandbox; " <>
@@ -59,21 +59,13 @@ defmodule CredoSnowplow.OnExitDb do
       file_aliases: ModuleRef.aliases(ast),
       db_aliases: Params.get(params, :db_aliases, __MODULE__),
       db_imports: Params.get(params, :db_imports, __MODULE__),
-      helper_alias: helper_alias(params),
+      helper_alias: ModuleRef.last_segment(Params.get(params, :commit_helper_module, __MODULE__)),
       committing_calls: [:unboxed_run | Params.get(params, :commit_helpers, __MODULE__)]
     }
 
     ast
     |> db_touching_on_exit_lines(config)
     |> Enum.map(&db_in_on_exit_issue(issue_meta, &1))
-  end
-
-  defp helper_alias(params) do
-    params
-    |> Params.get(:commit_helper_module, __MODULE__)
-    |> Module.split()
-    |> List.last()
-    |> String.to_atom()
   end
 
   defp db_touching_on_exit_lines(ast, config) do
