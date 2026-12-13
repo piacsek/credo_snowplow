@@ -131,11 +131,20 @@ defmodule CredoSnowplow.ConfirmFormWithoutBarrier do
 
   defp classify(bodies, helpers) do
     %{
-      submits: for({name, body} <- bodies, submit?(List.last(exprs(body)), helpers), uniq: true, do: name),
+      submits: for({name, body} <- bodies, tail_submit?(exprs(body), helpers), uniq: true, do: name),
       barriers: for({name, body} <- bodies, barrier_helper?(body, helpers), uniq: true, do: name),
       form_vars: [],
       config: helpers.config
     }
+  end
+
+  defp tail_submit?([], _helpers) do
+    false
+  end
+
+  defp tail_submit?(statements, helpers) do
+    {init, [last]} = Enum.split(statements, -1)
+    submit?(last, Enum.reduce(init, helpers, &track_form_var/2))
   end
 
   defp scan({definition, _meta, [_head, body_kw]}, helpers, acc)
@@ -306,7 +315,8 @@ defmodule CredoSnowplow.ConfirmFormWithoutBarrier do
   end
 
   defp submit?(expr, helpers) do
-    (form?(expr, helpers) and calls?(expr, [:render_submit])) or calls?(expr, helpers.submits)
+    (contains_selector?(expr, helpers.config.selector) and calls?(expr, [:render_submit])) or
+      submits_var?(expr, helpers.form_vars) or calls?(expr, helpers.submits)
   end
 
   defp form?(expr, helpers) do
@@ -323,6 +333,29 @@ defmodule CredoSnowplow.ConfirmFormWithoutBarrier do
       node, true -> {node, true}
       {var, _meta, context} = node, _acc when is_atom(var) and is_atom(context) -> {node, var in vars}
       node, acc -> {node, acc}
+    end)
+    |> elem(1)
+  end
+
+  defp submits_var?(_expr, []) do
+    false
+  end
+
+  defp submits_var?(expr, vars) do
+    expr
+    |> Macro.prewalk(false, fn
+      node, true ->
+        {node, true}
+
+      {:render_submit, _meta, [{var, _var_meta, context} | _rest]} = node, _acc when is_atom(context) ->
+        {node, var in vars}
+
+      {:|>, _meta, [{var, _var_meta, context}, {:render_submit, _call_meta, _args}]} = node, _acc
+      when is_atom(context) ->
+        {node, var in vars}
+
+      node, acc ->
+        {node, acc}
     end)
     |> elem(1)
   end
