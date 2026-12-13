@@ -244,6 +244,28 @@ defmodule CredoSnowplow.OrderByWithoutTieBreakerTest do
       |> refute_issues()
     end
 
+    test "a piped order whose tie-breaker is in a chained order_by" do
+      """
+      query
+      |> order_by([r], desc: r.inserted_at)
+      |> order_by([r], desc: r.id)
+      """
+      |> to_source_file()
+      |> run_check(OrderByWithoutTieBreaker)
+      |> refute_issues()
+    end
+
+    test "a from/2 order whose tie-breaker is in a repeated order_by keyword" do
+      """
+      from r in query,
+        order_by: [desc: r.inserted_at],
+        order_by: [desc: r.id]
+      """
+      |> to_source_file()
+      |> run_check(OrderByWithoutTieBreaker)
+      |> refute_issues()
+    end
+
     test "a lone order on a field that is not timestamp-like" do
       """
       from(r in Row, order_by: [asc: r.name])
