@@ -3,7 +3,7 @@ defmodule CredoSnowplow.DdlInAsyncTest do
     base_priority: :high,
     category: :warning,
     exit_status: 3,
-    param_defaults: [repo_modules: [MyApp.Repo]],
+    param_defaults: [repo_modules: [Repo]],
     explanations: [
       check: """
       Schema and table-lock SQL (`ALTER TABLE`, `TRUNCATE`, `LOCK TABLE`, `CREATE/DROP`

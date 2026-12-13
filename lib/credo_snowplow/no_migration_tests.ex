@@ -4,7 +4,7 @@ defmodule CredoSnowplow.NoMigrationTests do
     category: :warning,
     exit_status: 3,
     param_defaults: [
-      repo_modules: [MyApp.Repo],
+      repo_modules: [Repo],
       migration_paths: ["repo/migrations"]
     ],
     explanations: [
@@ -24,9 +24,9 @@ defmodule CredoSnowplow.NoMigrationTests do
       and verify the migration by running it (`mix ecto.migrate` and
       `mix ecto.rollback`) before you push.
 
-      A repo is matched by its full name, by the end of its name (`Repo` for
-      `MyApp.Repo`) and through `alias`, so `alias MyApp.Repo, as: DB` followed by
-      `DB.Migrations.AddThing` counts.
+      A written module matches a configured repo when one name is the trailing part
+      of the other, before or after `alias`. With the default `Repo`, `MyApp.Repo.Migrations.AddThing`
+      counts, and so does `alias MyApp.Repo, as: DB` followed by `DB.Migrations.AddThing`.
 
       Guide: https://hexdocs.pm/credo_snowplow/flaky-tests.html#keep-migrations-out-of-the-test-suite
       """,
@@ -137,11 +137,12 @@ defmodule CredoSnowplow.NoMigrationTests do
   end
 
   defp migration_module?(segments, config) do
-    case Enum.find_index(segments, &(&1 == :Migrations)) do
-      nil -> false
-      0 -> false
-      index -> ModuleRef.refers_to_any?({:__aliases__, [], Enum.take(segments, index)}, config.repos, config.aliases)
-    end
+    segments
+    |> Enum.with_index()
+    |> Enum.any?(fn {segment, index} ->
+      segment == :Migrations and index > 0 and
+        ModuleRef.refers_to_any?({:__aliases__, [], Enum.take(segments, index)}, config.repos, config.aliases)
+    end)
   end
 
   defp multi_alias_migration?(base, {:__aliases__, _, segments}, config) when is_list(segments) do

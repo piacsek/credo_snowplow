@@ -3,7 +3,7 @@ defmodule CredoSnowplow.ConstantAdvisoryLock do
     base_priority: :high,
     category: :warning,
     exit_status: 3,
-    param_defaults: [repo_modules: [MyApp.Repo]],
+    param_defaults: [repo_modules: [Repo]],
     explanations: [
       check: """
       `pg_advisory_xact_lock` holds its key until the transaction ends. In tests the

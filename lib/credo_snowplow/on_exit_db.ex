@@ -4,7 +4,7 @@ defmodule CredoSnowplow.OnExitDb do
     category: :warning,
     exit_status: 3,
     param_defaults: [
-      repo_modules: [MyApp.Repo],
+      repo_modules: [Repo],
       flag_module: FunWithFlags,
       db_aliases: [:SQL],
       db_imports: [:insert, :insert!, :insert_list, :insert_pair],

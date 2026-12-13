@@ -32,12 +32,16 @@ files: %{included: ["lib/", "src/", "test/", "web/", "apps/*/lib/", "apps/*/src/
 
 ## Configure the checks
 
-Checks that refer to project modules (the repo, a clock module, its Mox mock, a freeze helper) take params
+Checks that refer to project modules (a clock module, its Mox mock, a freeze helper) take params
 with `MyApp` defaults. Set them on the check's tuple:
 
 ```elixir
 {CredoSnowplow.RequireFreezeClock, [files: %{included: ["test/**/*.exs"]}, clock_mock: Acme.Clock.Mock]}
 ```
+
+The checks that look for the repo (`DdlInAsyncTest`, `ConstantAdvisoryLock`, `NoMigrationTests`, `OnExitDb`)
+match any module whose name ends in `Repo` by default. A project whose repo is named differently, such as
+`MyApp.ReadRepo`, sets `repo_modules: [MyApp.ReadRepo]` on each of them.
 
 The project lists each check's params and defaults with:
 

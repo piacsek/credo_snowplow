@@ -17,9 +17,14 @@ defmodule CredoSnowplow.ModuleRef do
     |> elem(1)
   end
 
-  def refers_to?({:__aliases__, _, [first | rest] = parts}, module, aliases) when is_atom(first) do
+  def refers_to?({:__aliases__, _, parts}, module, aliases) when is_list(parts) do
     segments = segments(module)
-    suffix?(parts, segments) or suffix?(Map.get(aliases, first, [first]) ++ rest, segments)
+
+    case atom_tail(parts) do
+      [] -> false
+      ^parts -> trailing?(parts, segments) or trailing?(expand(parts, aliases), segments)
+      tail -> trailing?(tail, segments)
+    end
   end
 
   def refers_to?(_node, _module, _aliases) do
@@ -33,6 +38,21 @@ defmodule CredoSnowplow.ModuleRef do
   def suffix?(parts, segments) do
     written = length(parts)
     written <= length(segments) and Enum.take(segments, -written) == parts
+  end
+
+  defp trailing?(parts, segments) do
+    suffix?(parts, segments) or suffix?(segments, parts)
+  end
+
+  defp atom_tail(parts) do
+    parts
+    |> Enum.reverse()
+    |> Enum.take_while(&is_atom/1)
+    |> Enum.reverse()
+  end
+
+  defp expand([first | rest], aliases) do
+    Map.get(aliases, first, [first]) ++ rest
   end
 
   defp segments(module) do

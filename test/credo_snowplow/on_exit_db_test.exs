@@ -104,7 +104,7 @@ defmodule CredoSnowplow.OnExitDbTest do
                use ExUnit.Case
 
                setup do
-                 on_exit(:cleanup, &Repo.checkout/1)
+                 on_exit(:cleanup, &Other.Repo.checkout/1)
                  :ok
                end
              end
@@ -645,6 +645,24 @@ defmodule CredoSnowplow.OnExitDbTest do
              """
              |> to_source_file()
              |> run_check(OnExitDb, flag_module: MyApp.Flags)
+
+    assert issue.line_no == 5
+  end
+
+  test "reports a fully written repo inside on_exit with default params" do
+    assert [issue] =
+             """
+             defmodule SomeTest do
+               use ExUnit.Case
+
+               setup do
+                 on_exit(fn -> Acme.Repo.delete_all(User) end)
+                 :ok
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(OnExitDb)
 
     assert issue.line_no == 5
   end

@@ -210,4 +210,53 @@ defmodule CredoSnowplow.DdlInAsyncTestTest do
 
     assert issue.line_no == 7
   end
+
+  test "reports DDL passed to a fully written repo with default params" do
+    assert [issue] =
+             """
+             defmodule SomeTest do
+               use MyApp.DataCase, async: true
+
+               test "truncates" do
+                 Acme.Repo.query!("TRUNCATE users")
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(DdlInAsyncTest)
+
+    assert issue.line_no == 5
+  end
+
+  test "reports DDL passed to a repo nested under __MODULE__ with default params" do
+    assert [issue] =
+             """
+             defmodule SomeTest do
+               use MyApp.DataCase, async: true
+
+               test "truncates" do
+                 __MODULE__.Repo.query!("TRUNCATE users")
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(DdlInAsyncTest)
+
+    assert issue.line_no == 5
+  end
+
+  test "does not report a repo outside the configured repo_modules" do
+    """
+    defmodule SomeTest do
+      use MyApp.DataCase, async: true
+
+      test "truncates" do
+        Other.Repo.query!("TRUNCATE users")
+      end
+    end
+    """
+    |> to_source_file()
+    |> run_check(DdlInAsyncTest, repo_modules: [Acme.Repo])
+    |> refute_issues()
+  end
 end

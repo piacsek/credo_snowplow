@@ -125,4 +125,19 @@ defmodule CredoSnowplow.ConstantAdvisoryLockTest do
 
     assert issue.line_no == 5
   end
+
+  test "reports a constant key passed to a fully written repo with default params" do
+    assert [issue] =
+             """
+             defmodule SomeContext do
+               def sync do
+                 Acme.Repo.query!("SELECT pg_advisory_xact_lock(1)")
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(ConstantAdvisoryLock)
+
+    assert issue.line_no == 3
+  end
 end
