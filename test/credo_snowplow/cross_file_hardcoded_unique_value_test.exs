@@ -213,6 +213,57 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
     )
   end
 
+  test "does not report a build that is never inserted" do
+    refute_issues(
+      run_on([
+        {"test/a_test.exs", async_file("build(:user, email: \"alice@example.com\")")},
+        {"test/b_test.exs", async_file("build(:user, email: \"alice@example.com\")")}
+      ])
+    )
+  end
+
+  test "does not report a build_list that is never inserted" do
+    refute_issues(
+      run_on([
+        {"test/a_test.exs", async_file("build_list(2, :user, email: \"alice@example.com\")")},
+        {"test/b_test.exs", async_file("insert(:user, email: \"alice@example.com\")")}
+      ])
+    )
+  end
+
+  test "does not report params_for and string_params_for" do
+    refute_issues(
+      run_on([
+        {"test/a_test.exs", async_file("params_for(:user, email: \"alice@example.com\")")},
+        {"test/b_test.exs", async_file("string_params_for(:user, email: \"alice@example.com\")")}
+      ])
+    )
+  end
+
+  test "reports a build piped into Repo.insert!" do
+    assert [_first, _second] =
+             run_on([
+               {"test/a_test.exs", async_file(":user |> build(email: \"alice@example.com\") |> Repo.insert!()")},
+               {"test/b_test.exs", async_file("insert(:user, email: \"alice@example.com\")")}
+             ])
+  end
+
+  test "reports a struct passed to Repo.insert_or_update" do
+    assert [_first, _second] =
+             run_on([
+               {"test/a_test.exs", async_file("Repo.insert_or_update(%MyApp.User{email: \"alice@example.com\"})")},
+               {"test/b_test.exs", async_file("insert(:user, email: \"alice@example.com\")")}
+             ])
+  end
+
+  test "reports a build passed to Repo.insert" do
+    assert [_first, _second] =
+             run_on([
+               {"test/a_test.exs", async_file("Repo.insert(build(:user, email: \"alice@example.com\"))")},
+               {"test/b_test.exs", async_file("insert(:user, email: \"alice@example.com\")")}
+             ])
+  end
+
   test "reports a factory piped into insert" do
     assert [_first, _second] =
              run_on([
