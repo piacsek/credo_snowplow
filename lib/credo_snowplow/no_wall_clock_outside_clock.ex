@@ -37,14 +37,14 @@ defmodule CredoSnowplow.NoWallClockOutsideClock do
 
   def run(%SourceFile{} = source_file, params \\ []) do
     issue_meta = IssueMeta.for(source_file, params)
-    clock_module = Params.get(params, :clock_module, __MODULE__)
+    clock = if params[:clock_module], do: inspect(params[:clock_module]), else: "an injectable clock"
 
     source_file
     |> SourceFile.ast()
     |> Macro.prewalk([], &collect/2)
     |> elem(1)
     |> Enum.reverse()
-    |> Enum.map(&issue(issue_meta, clock_module, &1))
+    |> Enum.map(&issue(issue_meta, clock, &1))
   end
 
   defp collect({{:., _, [{:__aliases__, _, aliases}, fun]}, meta, _args} = node, acc) do
@@ -59,12 +59,10 @@ defmodule CredoSnowplow.NoWallClockOutsideClock do
     {node, acc}
   end
 
-  defp issue(issue_meta, clock_module, {trigger, line_no}) do
-    clock = inspect(clock_module)
-
+  defp issue(issue_meta, clock, {trigger, line_no}) do
     format_issue(
       issue_meta,
-      message: "Read the zoned wall clock with #{clock}.now!/1 or #{clock}.today/1, not #{trigger}.",
+      message: "#{trigger} reads the wall clock. Read the time through #{clock}.",
       trigger: trigger,
       line_no: line_no
     )

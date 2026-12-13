@@ -3,8 +3,8 @@ defmodule CredoSnowplow.WallClockWithFreezeClockTest do
 
   alias CredoSnowplow.WallClockWithFreezeClock
 
-  @message "This file freezes MyApp.Clock with freeze_clock!/1 but reads the wall clock here. " <>
-             "Read MyApp.Clock or the frozen value instead."
+  @message "This file freezes the clock with freeze_clock!/1 but reads the wall clock here. " <>
+             "Read the clock or the frozen value instead."
 
   @params [clock_module: Acme.Time, freeze_helper: :pin_time!, freeze_helper_module: Acme.TimeHelpers]
 
@@ -24,7 +24,10 @@ defmodule CredoSnowplow.WallClockWithFreezeClockTest do
              end
              """
              |> to_source_file()
-             |> run_check(WallClockWithFreezeClock)
+             |> run_check(WallClockWithFreezeClock,
+               freeze_helper: :freeze_clock!,
+               freeze_helper_module: MyApp.ClockHelpers
+             )
 
     assert issue.check == WallClockWithFreezeClock
     assert issue.line_no == 8

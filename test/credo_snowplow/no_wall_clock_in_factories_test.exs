@@ -19,7 +19,7 @@ defmodule CredoSnowplow.NoWallClockInFactoriesTest do
     assert issue.category == :warning
     assert issue.line_no == 3
     assert issue.trigger == "DateTime.utc_now"
-    assert issue.message == "DateTime.utc_now in a factory. Read the time through MyApp.Clock."
+    assert issue.message == "DateTime.utc_now in a factory. Read the time through an injectable clock."
   end
 
   test "reports every wall-clock read it knows" do

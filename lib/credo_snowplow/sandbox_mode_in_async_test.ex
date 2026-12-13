@@ -101,7 +101,7 @@ defmodule CredoSnowplow.SandboxModeInAsyncTest do
       issue_meta,
       line_no: line_no,
       message:
-        "#{call} in an async: true test module bypasses the case template's per-test sandbox; use setup_sandbox(tags) or move the test to an async: false module."
+        "#{call} can break sandbox isolation in an async test. Use per-test sandbox ownership or move the test to an async: false module."
     )
   end
 end

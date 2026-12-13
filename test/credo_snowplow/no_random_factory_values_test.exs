@@ -19,7 +19,9 @@ defmodule CredoSnowplow.NoRandomFactoryValuesTest do
     assert issue.category == :warning
     assert issue.line_no == 3
     assert issue.trigger == "Enum.random"
-    assert issue.message == "Enum.random in a factory or test support module. Use a fixed default or sequence/2."
+
+    assert issue.message ==
+             "Enum.random in a factory or test support module. Use a fixed default or a deterministic sequence."
   end
 
   test "reports :rand.uniform" do

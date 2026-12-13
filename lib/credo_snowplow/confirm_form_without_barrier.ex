@@ -87,8 +87,8 @@ defmodule CredoSnowplow.ConfirmFormWithoutBarrier do
 
     %{
       selector: Params.get(params, :confirm_selector, __MODULE__),
-      redirect_helper: redirect_helper,
-      patch_helper: patch_helper,
+      redirect_helper: params[:redirect_helper],
+      patch_helper: params[:patch_helper],
       barriers: [redirect_helper, patch_helper, Params.get(params, :render_async_helper, __MODULE__) | @barriers]
     }
   end
@@ -436,6 +436,15 @@ defmodule CredoSnowplow.ConfirmFormWithoutBarrier do
 
   defp issue(issue_meta, {kind, line_no}, config) do
     format_issue(issue_meta, line_no: line_no, message: message(kind, config))
+  end
+
+  defp message(:bare_navigation, %{redirect_helper: redirect, patch_helper: patch})
+       when is_nil(redirect) or is_nil(patch) do
+    "Wait for the queued action to finish before calling `assert_redirect` or `assert_patch`."
+  end
+
+  defp message(_kind, %{redirect_helper: nil, selector: selector}) do
+    "A `#{selector}` submit only queues the action. Wait for it with `render(view)` before continuing."
   end
 
   defp message(:unguarded, config) do

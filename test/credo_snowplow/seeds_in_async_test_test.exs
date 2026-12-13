@@ -22,7 +22,7 @@ defmodule CredoSnowplow.SeedsInAsyncTestTest do
     assert issue.check == SeedsInAsyncTest
     assert issue.category == :warning
     assert issue.line_no == 5
-    assert issue.message =~ "Seed runs write fixed unique keys"
+    assert issue.message =~ "Seed runs can write shared data"
   end
 
   test "reports MyApp.Seeds.seed! called with options" do

@@ -152,7 +152,7 @@ defmodule CredoSnowplow.ConfirmFormWithoutBarrierTest do
     assert issue.check == ConfirmFormWithoutBarrier
     assert issue.category == :warning
     assert issue.line_no == 3
-    assert issue.message =~ "await_redirect"
+    assert issue.message =~ "render(view)"
   end
 
   test "reports a database read after the submit" do
@@ -199,7 +199,7 @@ defmodule CredoSnowplow.ConfirmFormWithoutBarrierTest do
 
     assert issue.line_no == 3
     assert issue.message =~ "assert_redirect"
-    assert issue.message =~ "await_redirect"
+    refute issue.message =~ "await_redirect"
   end
 
   test "reports a bare assert_redirect with a long timeout" do
@@ -229,7 +229,7 @@ defmodule CredoSnowplow.ConfirmFormWithoutBarrierTest do
              |> to_source_file()
              |> run_check(ConfirmFormWithoutBarrier)
 
-    assert issue.message =~ "await_patch"
+    refute issue.message =~ "await_patch"
   end
 
   test "reports a submit that ends the test" do

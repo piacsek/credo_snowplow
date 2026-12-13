@@ -57,7 +57,7 @@ defmodule CredoSnowplow.NoBareTaskInLiveView do
     if live_module?(ast) do
       ast
       |> task_call_lines(Params.get(params, :task_helpers, __MODULE__))
-      |> Enum.map(&issue(issue_meta, &1, Params.get(params, :render_async_helper, __MODULE__)))
+      |> Enum.map(&issue(issue_meta, &1, params[:render_async_helper]))
     else
       []
     end
@@ -104,12 +104,14 @@ defmodule CredoSnowplow.NoBareTaskInLiveView do
   end
 
   defp issue(issue_meta, line_no, render_async_helper) do
+    wait = if render_async_helper, do: " with #{render_async_helper}/2", else: ""
+
     format_issue(
       issue_meta,
       line_no: line_no,
       message:
         "LiveViews and LiveComponents must not start bare tasks. " <>
-          "Use start_async/3 or assign_async/3 so tests can await the work with #{render_async_helper}/2."
+          "Use start_async/3 or assign_async/3 so tests can await the work#{wait}."
     )
   end
 end

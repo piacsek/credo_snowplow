@@ -63,11 +63,15 @@ defmodule CredoSnowplow.RequireFreezeClock do
   end
 
   defp message(params) do
-    clock_module = inspect(Params.get(params, :clock_module, __MODULE__))
-    freeze_helper = Params.get(params, :freeze_helper, __MODULE__)
-    freeze_helper_module = inspect(Params.get(params, :freeze_helper_module, __MODULE__))
+    clock = if params[:clock_module], do: inspect(params[:clock_module]), else: "the clock"
 
-    "Freeze #{clock_module} with #{freeze_helper}/1 from #{freeze_helper_module}, " <>
-      "so utc_now/0, utc_now/1 and utc_today/0 all read one instant."
+    helper =
+      case {params[:freeze_helper_module], params[:freeze_helper]} do
+        {_, nil} -> "one helper"
+        {nil, function} -> "#{function}/1"
+        {module, function} -> "#{inspect(module)}.#{function}/1"
+      end
+
+    "Freeze #{clock} with #{helper} so all clock functions read the same instant."
   end
 end

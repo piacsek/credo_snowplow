@@ -21,6 +21,7 @@ defmodule CredoSnowplow.OnExitDbTest do
     assert issue.check == OnExitDb
     assert issue.category == :warning
     assert issue.line_no == 5
+    refute issue.message =~ "delete the cleanup"
   end
 
   test "reports a FunWithFlags write inside on_exit in a sync test" do

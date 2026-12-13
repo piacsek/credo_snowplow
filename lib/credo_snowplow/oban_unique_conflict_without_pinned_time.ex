@@ -53,7 +53,7 @@ defmodule CredoSnowplow.ObanUniqueConflictWithoutPinnedTime do
       |> test_blocks()
       |> Enum.reject(&pins?(&1, helpers, clock_mock))
       |> Enum.flat_map(&conflict_lines/1)
-      |> Enum.map(&issue(issue_meta, clock_mock, &1))
+      |> Enum.map(&issue(issue_meta, params[:clock_mock], &1))
     end
   end
 
@@ -185,12 +185,12 @@ defmodule CredoSnowplow.ObanUniqueConflictWithoutPinnedTime do
   end
 
   defp issue(issue_meta, clock_mock, line_no) do
+    freeze = if clock_mock, do: " or freeze #{inspect(clock_mock)}", else: ""
+
     format_issue(
       issue_meta,
       line_no: line_no,
-      message:
-        "This Oban conflict assertion uses the wall clock for the unique bucket. " <>
-          "Pin :inserted_at on the job or freeze #{inspect(clock_mock)} utc_now."
+      message: "Job inserts can fall in different uniqueness buckets. Pin the same :inserted_at on both jobs#{freeze}."
     )
   end
 end

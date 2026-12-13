@@ -3,8 +3,7 @@ defmodule CredoSnowplow.RequireFreezeClockTest do
 
   alias CredoSnowplow.RequireFreezeClock
 
-  @message "Freeze MyApp.Clock with freeze_clock!/1 from MyApp.ClockHelpers, " <>
-             "so utc_now/0, utc_now/1 and utc_today/0 all read one instant."
+  @message "Freeze the clock with one helper so all clock functions read the same instant."
 
   @params [
     clock_module: Acme.Time,
@@ -27,7 +26,7 @@ defmodule CredoSnowplow.RequireFreezeClockTest do
              end
              """
              |> to_source_file()
-             |> run_check(RequireFreezeClock)
+             |> run_check(RequireFreezeClock, clock_mock: MyApp.Clock.Mox)
 
     assert issue.check == RequireFreezeClock
     assert issue.line_no == 5
@@ -162,8 +161,7 @@ defmodule CredoSnowplow.RequireFreezeClockTest do
                |> run_check(RequireFreezeClock, @params)
 
       assert issue.message ==
-               "Freeze Acme.Time with pin_time!/1 from Acme.TimeHelpers, " <>
-                 "so utc_now/0, utc_now/1 and utc_today/0 all read one instant."
+               "Freeze Acme.Time with Acme.TimeHelpers.pin_time!/1 so all clock functions read the same instant."
     end
 
     test "does not report stub_with the configured real clock" do

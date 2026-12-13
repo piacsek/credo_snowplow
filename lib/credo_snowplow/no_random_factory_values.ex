@@ -48,7 +48,7 @@ defmodule CredoSnowplow.NoRandomFactoryValues do
   defp issue(issue_meta, {trigger, line_no}) do
     format_issue(
       issue_meta,
-      message: "#{trigger} in a factory or test support module. Use a fixed default or sequence/2.",
+      message: "#{trigger} in a factory or test support module. Use a fixed default or a deterministic sequence.",
       trigger: trigger,
       line_no: line_no
     )

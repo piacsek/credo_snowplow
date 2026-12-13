@@ -153,9 +153,9 @@ defmodule CredoSnowplow.MixedFrozenClock do
   end
 
   defp message(params) do
-    clock_module = inspect(Params.get(params, :clock_module, __MODULE__))
-    clock_mock = inspect(Params.get(params, :clock_mock, __MODULE__))
+    clock = if params[:clock_module], do: inspect(params[:clock_module]), else: "the frozen clock"
+    mock = if params[:clock_mock], do: inspect(params[:clock_mock]), else: "the clock"
 
-    "This file freezes #{clock_mock} but reads the wall clock here. Read #{clock_module} instead."
+    "This file freezes #{mock} but reads the wall clock here. Read #{clock} instead."
   end
 end

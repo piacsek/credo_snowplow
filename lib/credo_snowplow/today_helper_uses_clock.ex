@@ -28,14 +28,14 @@ defmodule CredoSnowplow.TodayHelperUsesClock do
 
   def run(%SourceFile{} = source_file, params \\ []) do
     issue_meta = IssueMeta.for(source_file, params)
-    clock_module = Params.get(params, :clock_module, __MODULE__)
+    clock = if params[:clock_module], do: inspect(params[:clock_module]), else: "an injectable clock"
 
     source_file
     |> SourceFile.ast()
     |> Macro.prewalk([], &collect_helper/2)
     |> elem(1)
     |> Enum.reverse()
-    |> Enum.map(fn {name, arity, line} -> issue(issue_meta, clock_module, name, arity, line) end)
+    |> Enum.map(fn {name, arity, line} -> issue(issue_meta, clock, name, arity, line) end)
   end
 
   defp collect_helper({kind, _meta, [head | _rest] = parts} = node, acc)
@@ -98,11 +98,11 @@ defmodule CredoSnowplow.TodayHelperUsesClock do
     |> elem(1)
   end
 
-  defp issue(issue_meta, clock_module, name, arity, line) do
+  defp issue(issue_meta, clock, name, arity, line) do
     format_issue(
       issue_meta,
       line_no: line,
-      message: "The today helper #{name}/#{arity} reads the wall clock. Read #{inspect(clock_module)} instead."
+      message: "The today helper #{name}/#{arity} reads the wall clock. Read #{clock} instead."
     )
   end
 end

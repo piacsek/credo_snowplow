@@ -23,6 +23,7 @@ defmodule CredoSnowplow.SandboxModeInAsyncTestTest do
     assert issue.check == SandboxModeInAsyncTest
     assert issue.category == :warning
     assert issue.line_no == 5
+    refute issue.message =~ "setup_sandbox"
   end
 
   test "it should report an aliased Sandbox.checkout/2 in an async module" do
