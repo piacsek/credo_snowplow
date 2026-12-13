@@ -2,17 +2,16 @@
 
 These rules keep the suite deterministic. Each one comes from a real cause of random failures. The
 full guide, with symptoms, causes and bad/good examples, is
-https://hexdocs.pm/credo_snowplow/flaky-tests.html. An exception needs a `# TICKET-123: reason`
-comment on the line above it.
+https://hexdocs.pm/credo_snowplow/flaky-tests.html. Follow the project's policy for documenting exceptions.
 
 ## CI and guardrails
 
 - Wire every custom lint check into the lint config; CI fails on an unwired check.
 - Never add a file to a check's exclusion list; the lists only shrink.
-- Add `async: false`, a test file without `async: true`, a skip or timeout tag, a sleep or a lint-disable comment only with a ticket comment above it.
+- Explain why a test needs synchronous execution, a skip or timeout tag, a sleep or a lint exception.
 - Expect CI to repeat each changed test file many times (`mix test --repeat-until-failure`); a job that cannot run them fails.
 - Record how often a flaky test failed on its report; retries are scripted, never hand-edited.
-- Never run or load a migration in a test; test the migrated schema through normal inserts and queries.
+- Run migration tests on an isolated database. Test application behavior against the migrated schema.
 
 ## Time and clocks
 
@@ -46,7 +45,7 @@ Sandbox transactions hold locks until the test ends, so a shared key or table ma
 
 - Wait for async assigns through the project's checked helper, never bare `render_async` (100 ms default, ignores failed async work).
 - Never pass a timeout under 1,000 ms to `assert_receive`, `assert_redirect`, `assert_patch` or `render_async`.
-- After submitting a confirm form, wait on a barrier (redirect, broadcast, `render_async`) before reading the database or the job queue.
+- If a confirmation handler queues an action, wait for completion before reading the database or the job queue.
 - Never `assert_patch` after `render_patch`; its own patch message makes the assertion pass. Assert patches the page pushes after an event.
 - In a LiveView, run background work with `start_async` or `assign_async`, never a bare `Task`.
 - Never sleep in a test; wait on a message, broadcast, monitor, redirect or `render_async`.
@@ -75,6 +74,6 @@ Sandbox transactions hold locks until the test ends, so a shared key or table ma
 ## Skipped and quarantined tests
 
 - Never commit a test without a body; write it or delete it.
-- Never use skip tags or "flaky" as a reason; fix the cause or park the test with `@tag quarantine: "TICKET-123"` alone.
-- Quarantined tests run nightly with `mix test --only quarantine`; keep their ticket current.
+- Record why a test was skipped and how to get it running again.
+- Rerun quarantined tests regularly and record the results.
 - After setting a Mox `expect` and mounting a LiveView, wait for the expected call before the test ends.

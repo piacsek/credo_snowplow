@@ -18,7 +18,7 @@ Escape hatches in examples carry a comment of the form `# TICKET-123: reason` on
    - [Justify every escape hatch with a ticket](#justify-every-escape-hatch-with-a-ticket)
    - [Stress changed test files and fail closed](#stress-changed-test-files-and-fail-closed)
    - [Record flake history and script retries](#record-flake-history-and-script-retries)
-   - [Keep migrations out of the test suite](#keep-migrations-out-of-the-test-suite)
+   - [Isolate tests that run migrations](#isolate-tests-that-run-migrations)
 2. [Time and clocks](#time-and-clocks)
    - [Read time through one clock module](#read-time-through-one-clock-module)
    - [Make every today helper read the clock](#make-every-today-helper-read-the-clock)
@@ -100,9 +100,9 @@ file is added. Fixing a file removes it from the list.
 **Cause.** `async: false`, a skip or timeout tag, a sleep or a lint-disable comment silences the
 flake for free.
 
-**Rule.** CI fails when a change adds any of these without a comment of the form
-`# TICKET-123: reason` on the line above: an `async: false`, a test file without `async: true`, a
-`@tag :skip` or `@tag timeout:`, a `Process.sleep`, or a lint-disable comment.
+**Rule.** Explain exceptions so that another developer can revisit them. For projects that
+track exceptions with tickets, CI can require a comment like `# TICKET-123: reason` above
+a new skip or timeout tag, a sleep, a lint exception or a test marked `async: false`.
 
 ### Stress changed test files and fail closed
 
@@ -126,16 +126,16 @@ hid are lost.
 **Rule.** Every flaky test report records how often the test failed and in which runs. Retries are
 a script with its own tests, not hand edits to the workflow, and every retried failure is recorded.
 
-### Keep migrations out of the test suite
+### Isolate tests that run migrations
 
 **Symptom.** Tests across the suite fail with lock timeouts or with missing or extra columns while
 one test file is running.
 
-**Cause.** A test that runs or loads a migration changes the schema of the database every other
-test is using at the same time.
+**Cause.** Running a migration against a shared test database can lock tables or change the
+schema while other tests are using it.
 
-**Rule.** No test runs or loads a migration module, and no test file lives in a migrations folder.
-Test what the migration produced through the schema the suite already migrated. Check: `CredoSnowplow.NoMigrationTests`.
+**Rule.** Test application behavior against the migrated schema. If the migration itself
+needs a test, run it against a separate disposable database.
 
 Bad:
 
@@ -663,11 +663,11 @@ assert_receive {:export_ready, _path}, 1_000
 **Symptom.** After submitting a confirm dialog, the test sometimes finds no row, no audit log entry
 or no queued job.
 
-**Cause.** Submitting the confirm form returns before the action, its audit log and its redirect
-have run.
+**Cause.** When a confirmation handler queues an action, the form submission can return
+before the action finishes.
 
-**Rule.** After submitting a confirm form, wait on a barrier (the redirect, a broadcast, or
-`render_async`) before reading the database or the job queue. Check: `CredoSnowplow.ConfirmFormWithoutBarrier`.
+**Rule.** Wait for a signal that the action has completed before reading the database or
+the job queue. In this example, the LiveView redirects after it archives the project.
 
 Bad:
 
@@ -1187,12 +1187,11 @@ end
 
 **Symptom.** Tests skipped as "flaky" stay skipped for good, although each had a plain cause.
 
-**Cause.** A skip tag costs nothing and records nothing.
+**Cause.** A bare skip tag records neither the reason for the skip nor who will revisit it.
 
-**Rule.** Skip tags are not allowed. "Flaky" is not a reason: fix the cause from this guide. A test
-that must be parked gets `@tag quarantine: "TICKET-123"`, the ticket naming the cause, and nothing
-else. `test/test_helper.exs` excludes the tag with `ExUnit.start(exclude: [:quarantine])`.
-Check: `CredoSnowplow.SkipTagRequiresTicket`. Suggested check, not shipped: `FlakySkipReason`.
+**Rule.** Record the cause and a plan to re-enable the test. One option is to track the
+work in a ticket and tag the test with its key. For the example below, exclude the tag
+in `test/test_helper.exs` with `ExUnit.start(exclude: [:quarantine])`.
 
 Bad:
 
@@ -1218,8 +1217,8 @@ end
 
 **Cause.** Excluded tests never run.
 
-**Rule.** A nightly CI job runs `mix test --only quarantine` and reports each result on the test's
-ticket, so a fixed test leaves quarantine and a rotting one is seen.
+**Rule.** Rerun excluded tests regularly. For example, a nightly CI job can run
+`mix test --only quarantine` and record each result on the corresponding ticket.
 
 ### Never end a LiveView test with an expectation pending
 
