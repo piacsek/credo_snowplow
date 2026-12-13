@@ -112,7 +112,10 @@ defmodule CredoSnowplow.SandboxModeInAsyncTestTest do
              end
              """
              |> to_source_file()
-             |> run_check(SandboxModeInAsyncTest)
+             |> run_check(SandboxModeInAsyncTest,
+               commit_helper_module: MyApp.CommitHelpers,
+               commit_helpers: [:committed]
+             )
 
     assert issue.check == SandboxModeInAsyncTest
     assert issue.line_no == 5
@@ -138,7 +141,7 @@ defmodule CredoSnowplow.SandboxModeInAsyncTestTest do
     assert issue.message =~ "TxHelpers.outside_sandbox"
   end
 
-  test "it should NOT report the default commit helper when custom commit helpers are given" do
+  test "it should NOT report the MyApp commit helper when custom commit helpers are given" do
     """
     defmodule SomeTest do
       use MyApp.DataCase, async: true
@@ -232,7 +235,7 @@ defmodule CredoSnowplow.SandboxModeInAsyncTestTest do
     assert issue.line_no == 13
   end
 
-  test "it should report a configured commit helper function on the default module" do
+  test "it should report a configured commit helper function on the MyApp module" do
     assert [issue] =
              """
              defmodule SomeTest do
@@ -245,13 +248,16 @@ defmodule CredoSnowplow.SandboxModeInAsyncTestTest do
              end
              """
              |> to_source_file()
-             |> run_check(SandboxModeInAsyncTest, commit_helpers: [:connection_task])
+             |> run_check(SandboxModeInAsyncTest,
+               commit_helper_module: MyApp.CommitHelpers,
+               commit_helpers: [:connection_task]
+             )
 
     assert issue.line_no == 5
     assert issue.message =~ "CommitHelpers.connection_task"
   end
 
-  test "it should report the default commit helper function on a configured module" do
+  test "it should report committed/1 on a configured module" do
     assert [issue] =
              """
              defmodule SomeTest do
@@ -264,7 +270,7 @@ defmodule CredoSnowplow.SandboxModeInAsyncTestTest do
              end
              """
              |> to_source_file()
-             |> run_check(SandboxModeInAsyncTest, commit_helper_module: Acme.TxHelpers)
+             |> run_check(SandboxModeInAsyncTest, commit_helper_module: Acme.TxHelpers, commit_helpers: [:committed])
 
     assert issue.line_no == 6
     assert issue.message =~ "TxHelpers.committed"

@@ -3,10 +3,10 @@ defmodule CredoSnowplow.MixedFrozenClock do
     base_priority: :high,
     category: :warning,
     exit_status: 3,
-    param_defaults: [clock_module: MyApp.Clock, clock_mock: MyApp.Clock.Mox],
+    param_defaults: [clock_module: nil, clock_mock: nil],
     explanations: [
       check: """
-      A test file that freezes the clock mock (by default `MyApp.Clock.Mox`, with `stub` or
+      A test file that freezes the clock mock (for example `MyApp.Clock.Mox`, with `stub` or
       `expect` of `:utc_now` or `:utc_today` and a fixed value) must not also read the wall
       clock with `DateTime.utc_now`, `Date.utc_today`, `DateTime.now`, `NaiveDateTime.utc_now`
       or `NaiveDateTime.local_now`.

@@ -188,7 +188,7 @@ defmodule CredoSnowplow.ObanUniqueConflictWithoutPinnedTimeTest do
     end
     """
     |> to_source_file()
-    |> run_check(ObanUniqueConflictWithoutPinnedTime)
+    |> run_check(ObanUniqueConflictWithoutPinnedTime, clock_mock: MyApp.Clock.Mox)
     |> refute_issues()
   end
 
@@ -208,7 +208,7 @@ defmodule CredoSnowplow.ObanUniqueConflictWithoutPinnedTimeTest do
     end
     """
     |> to_source_file()
-    |> run_check(ObanUniqueConflictWithoutPinnedTime)
+    |> run_check(ObanUniqueConflictWithoutPinnedTime, clock_mock: MyApp.Clock.Mox)
     |> refute_issues()
   end
 
@@ -285,7 +285,7 @@ defmodule CredoSnowplow.ObanUniqueConflictWithoutPinnedTimeTest do
       |> refute_issues()
     end
 
-    test "it should report a test that freezes only the default mock" do
+    test "it should report a test that freezes only the MyApp mock" do
       assert [issue] =
                """
                defmodule SomeTest do

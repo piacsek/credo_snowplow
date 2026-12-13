@@ -4,8 +4,8 @@ defmodule CredoSnowplow.NoRawUnboxedRun do
     category: :warning,
     exit_status: 3,
     param_defaults: [
-      commit_helper_module: MyApp.CommitHelpers,
-      commit_helpers: [:committed]
+      commit_helper_module: nil,
+      commit_helpers: []
     ],
     explanations: [
       check: """
@@ -14,10 +14,10 @@ defmodule CredoSnowplow.NoRawUnboxedRun do
       queues, audit logs) for them, so a later test that asserts on a whole
       table sees extra rows and fails.
 
-      Commit through a helper module that cleans up after the test instead,
-      by default `MyApp.CommitHelpers.committed/1`. Such a helper records the highest
-      ids of the affected tables on its first call in a test and deletes every
-      row above them when the test exits.
+      Use a helper for committed writes and arrange cleanup for every affected
+      table, including changes made by triggers. Configure both
+      `commit_helper_module` and `commit_helpers` to check for calls to that
+      helper in async tests.
 
       A module that commits rows must not be `async: true`: async modules run
       alongside each other, so committed rows reach tests running at the same
@@ -30,19 +30,21 @@ defmodule CredoSnowplow.NoRawUnboxedRun do
       Guide: https://hexdocs.pm/credo_snowplow/flaky-tests.html#commit-outside-the-sandbox-only-through-a-cleanup-helper
       """,
       params: [
-        commit_helper_module: "The module whose helpers commit rows outside the sandbox and clean them up.",
+        commit_helper_module: "The module whose helpers commit rows outside the sandbox.",
         commit_helpers:
           "The functions of the commit helper module that commit rows outside the sandbox. " <>
             "The first one is named in messages."
       ]
     ]
 
+  alias CredoSnowplow.Helpers.ModuleRef
+
   def run(%SourceFile{} = source_file, params \\ []) do
     issue_meta = IssueMeta.for(source_file, params)
     ast = SourceFile.ast(source_file)
     commit_helper_module = Params.get(params, :commit_helper_module, __MODULE__)
     commit_helpers = Params.get(params, :commit_helpers, __MODULE__)
-    raw_message = raw_message(params[:commit_helper_module], params[:commit_helpers])
+    raw_message = raw_message(commit_helper_module, commit_helpers)
     raw_issues = Enum.map(raw_unboxed_run_lines(ast), &issue(issue_meta, &1, raw_message))
     async_issues = async_issues(ast, issue_meta, commit_helper_module, commit_helpers)
 
@@ -60,7 +62,7 @@ defmodule CredoSnowplow.NoRawUnboxedRun do
   end
 
   defp async_issues(ast, issue_meta, module, [_ | _] = helpers) when not is_nil(module) do
-    helper_alias = module |> Module.split() |> List.last() |> String.to_atom()
+    helper_alias = ModuleRef.last_segment(module)
     message = "Modules that commit rows through #{inspect(module)} must not be async: true."
 
     ast

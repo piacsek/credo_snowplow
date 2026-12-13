@@ -4,11 +4,11 @@ defmodule CredoSnowplow.GetOrInsertCatalogRow do
     category: :warning,
     exit_status: 3,
     param_defaults: [
-      catalog_schemas: [MyApp.Geo.Country, MyApp.Billing.Currency, MyApp.Accounts.Role]
+      catalog_schemas: []
     ],
     explanations: [
       check: """
-      Catalog rows (by default `MyApp.Geo.Country`, `MyApp.Billing.Currency` and
+      Catalog rows (for example `MyApp.Geo.Country`, `MyApp.Billing.Currency` and
       `MyApp.Accounts.Role`) are shared by every test file. A get-or-insert such as
       `Repo.get_by(Role, key: key) || insert(:role, key: key)` inserts the row inside the
       test's sandbox transaction when it is missing. Two async files that both miss insert the

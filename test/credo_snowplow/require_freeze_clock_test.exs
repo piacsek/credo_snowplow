@@ -5,6 +5,7 @@ defmodule CredoSnowplow.RequireFreezeClockTest do
 
   @message "Freeze the clock with one helper so all clock functions read the same instant."
 
+  @my_app [clock_mock: MyApp.Clock.Mox, clock_real: MyApp.Clock.Real]
   @params [
     clock_module: Acme.Time,
     clock_mock: Acme.Time.Fake,
@@ -26,7 +27,7 @@ defmodule CredoSnowplow.RequireFreezeClockTest do
              end
              """
              |> to_source_file()
-             |> run_check(RequireFreezeClock, clock_mock: MyApp.Clock.Mox)
+             |> run_check(RequireFreezeClock, @my_app)
 
     assert issue.check == RequireFreezeClock
     assert issue.line_no == 5
@@ -47,7 +48,7 @@ defmodule CredoSnowplow.RequireFreezeClockTest do
       end
       """
       |> to_source_file()
-      |> run_check(RequireFreezeClock)
+      |> run_check(RequireFreezeClock, @my_app)
 
     assert [first, second, third] = Enum.sort_by(issues, & &1.line_no)
     assert first.line_no == 5
@@ -73,7 +74,7 @@ defmodule CredoSnowplow.RequireFreezeClockTest do
       end
       """
       |> to_source_file()
-      |> run_check(RequireFreezeClock)
+      |> run_check(RequireFreezeClock, @my_app)
 
     assert [first, second] = Enum.sort_by(issues, & &1.line_no)
     assert first.line_no == 8
@@ -92,7 +93,7 @@ defmodule CredoSnowplow.RequireFreezeClockTest do
              end
              """
              |> to_source_file()
-             |> run_check(RequireFreezeClock)
+             |> run_check(RequireFreezeClock, @my_app)
 
     assert issue.line_no == 5
   end
@@ -112,7 +113,7 @@ defmodule CredoSnowplow.RequireFreezeClockTest do
     end
     """
     |> to_source_file()
-    |> run_check(RequireFreezeClock)
+    |> run_check(RequireFreezeClock, @my_app)
     |> refute_issues()
   end
 
@@ -128,7 +129,7 @@ defmodule CredoSnowplow.RequireFreezeClockTest do
     end
     """
     |> to_source_file()
-    |> run_check(RequireFreezeClock)
+    |> run_check(RequireFreezeClock, @my_app)
     |> refute_issues()
   end
 
@@ -177,7 +178,7 @@ defmodule CredoSnowplow.RequireFreezeClockTest do
       |> refute_issues()
     end
 
-    test "does not report a stub on the default mock" do
+    test "does not report a stub on the MyApp mock" do
       """
       defmodule ClockTest do
         test "frozen" do
@@ -208,8 +209,8 @@ defmodule CredoSnowplow.RequireFreezeClockTest do
     end
   end
 
-  describe "with the default clock mock" do
-    test "reports a stub on the default mock written as MyApp.Clock.Mox or Clock.Mox" do
+  describe "with the MyApp clock mock" do
+    test "reports a stub on the MyApp mock written as MyApp.Clock.Mox or Clock.Mox" do
       assert [first, second] =
                """
                defmodule ClockTest do
@@ -220,14 +221,14 @@ defmodule CredoSnowplow.RequireFreezeClockTest do
                end
                """
                |> to_source_file()
-               |> run_check(RequireFreezeClock)
+               |> run_check(RequireFreezeClock, @my_app)
                |> Enum.sort_by(& &1.line_no)
 
       assert first.line_no == 3
       assert second.line_no == 4
     end
 
-    test "does not read a bare Mox as the default mock" do
+    test "does not read a bare Mox as the MyApp mock" do
       """
       defmodule ClockTest do
         test "other" do
@@ -237,7 +238,7 @@ defmodule CredoSnowplow.RequireFreezeClockTest do
       end
       """
       |> to_source_file()
-      |> run_check(RequireFreezeClock)
+      |> run_check(RequireFreezeClock, @my_app)
       |> refute_issues()
     end
 
@@ -250,7 +251,7 @@ defmodule CredoSnowplow.RequireFreezeClockTest do
       end
       """
       |> to_source_file()
-      |> run_check(RequireFreezeClock)
+      |> run_check(RequireFreezeClock, @my_app)
       |> refute_issues()
     end
   end

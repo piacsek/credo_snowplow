@@ -3,10 +3,10 @@ defmodule CredoSnowplow.NoWallClockInFactories do
     base_priority: :high,
     category: :warning,
     exit_status: 3,
-    param_defaults: [clock_module: MyApp.Clock],
+    param_defaults: [clock_module: nil],
     explanations: [
       check: """
-      Factories read the current time through the clock module (by default `MyApp.Clock`),
+      Factories read the current time through the clock module (for example `MyApp.Clock`),
       never the wall clock.
 
       A test that freezes the clock module's Mox mock expects its fixtures to share the frozen

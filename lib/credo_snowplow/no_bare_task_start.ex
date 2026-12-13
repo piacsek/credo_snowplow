@@ -4,8 +4,8 @@ defmodule CredoSnowplow.NoBareTaskStart do
     category: :warning,
     exit_status: 3,
     param_defaults: [
-      task_helper_module: MyApp.TaskSupervisor,
-      task_helper: :start_child
+      task_helper_module: nil,
+      task_helper: nil
     ],
     explanations: [
       check: """
@@ -13,7 +13,7 @@ defmodule CredoSnowplow.NoBareTaskStart do
       In tests it outlives the request and the SQL sandbox owner, so it can touch the database
       after the test ends and fail a later test with `DBConnection.OwnershipError`.
 
-      Start background work through the project's task helper (by default
+      Start background work through the project's task helper (for example
       `MyApp.TaskSupervisor.start_child/2`, which case templates drain in `on_exit`) or another
       `Task.Supervisor`. `Task.start_link` is allowed: it is how supervised child specs start.
 

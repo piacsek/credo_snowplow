@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Changed
+
+- Project modules, helper names and database uniqueness mappings now require explicit configuration.
+  See [Migrating from 0.1.0](README.md#migrating-from-010) for the affected checks and examples.
+
 ## [0.1.0] - 2026-12-13
 
 ### Added

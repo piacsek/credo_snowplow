@@ -16,7 +16,7 @@ defmodule CredoSnowplow.ShortBarrierTimeoutTest do
     end
     """
     |> to_source_file()
-    |> run_check(ShortBarrierTimeout)
+    |> run_check(ShortBarrierTimeout, render_async_helper: :render_async!)
     |> refute_issues()
   end
 
@@ -35,7 +35,7 @@ defmodule CredoSnowplow.ShortBarrierTimeoutTest do
     end
     """
     |> to_source_file()
-    |> run_check(ShortBarrierTimeout)
+    |> run_check(ShortBarrierTimeout, render_async_helper: :render_async!)
     |> refute_issues()
   end
 
@@ -219,7 +219,7 @@ defmodule CredoSnowplow.ShortBarrierTimeoutTest do
     end
     """
     |> to_source_file()
-    |> run_check(ShortBarrierTimeout)
+    |> run_check(ShortBarrierTimeout, render_async_helper: :render_async!)
     |> assert_issue()
   end
 
@@ -252,7 +252,7 @@ defmodule CredoSnowplow.ShortBarrierTimeoutTest do
       |> assert_issue()
     end
 
-    test "no longer reports the default helper" do
+    test "ignores an unconfigured helper" do
       """
       defmodule BarrierTest do
         test "waits" do

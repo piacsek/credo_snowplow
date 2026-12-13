@@ -1,6 +1,15 @@
 defmodule CredoSnowplow.Helpers.ModuleRef do
   @moduledoc false
 
+  def last_segment(nil), do: nil
+
+  def last_segment(module) do
+    module
+    |> Module.split()
+    |> List.last()
+    |> String.to_atom()
+  end
+
   def aliases(ast) do
     ast
     |> Macro.prewalk(%{}, fn

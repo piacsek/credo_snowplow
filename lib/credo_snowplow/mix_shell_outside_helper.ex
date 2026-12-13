@@ -3,7 +3,7 @@ defmodule CredoSnowplow.MixShellOutsideHelper do
     base_priority: :high,
     category: :warning,
     exit_status: 3,
-    param_defaults: [mix_shell_helper_module: MyApp.MixShellHelpers],
+    param_defaults: [mix_shell_helper_module: nil],
     explanations: [
       check: """
       `Mix.shell/1` sets the shell for the whole VM. A call at file top level runs once, when the file

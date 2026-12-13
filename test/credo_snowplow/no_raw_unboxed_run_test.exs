@@ -3,6 +3,7 @@ defmodule CredoSnowplow.NoRawUnboxedRunTest do
 
   alias CredoSnowplow.NoRawUnboxedRun
 
+  @my_app [commit_helper_module: MyApp.CommitHelpers, commit_helpers: [:committed]]
   @params [commit_helper_module: Acme.DbRace, commit_helpers: [:commit_now]]
 
   test "reports a raw Sandbox.unboxed_run call" do
@@ -93,7 +94,7 @@ defmodule CredoSnowplow.NoRawUnboxedRunTest do
     end
     """
     |> to_source_file()
-    |> run_check(NoRawUnboxedRun)
+    |> run_check(NoRawUnboxedRun, @my_app)
     |> refute_issues()
   end
 
@@ -108,7 +109,7 @@ defmodule CredoSnowplow.NoRawUnboxedRunTest do
     end
     """
     |> to_source_file()
-    |> run_check(NoRawUnboxedRun)
+    |> run_check(NoRawUnboxedRun, @my_app)
     |> refute_issues()
   end
 
@@ -126,7 +127,7 @@ defmodule CredoSnowplow.NoRawUnboxedRunTest do
              end
              """
              |> to_source_file()
-             |> run_check(NoRawUnboxedRun)
+             |> run_check(NoRawUnboxedRun, @my_app)
 
     assert issue.check == NoRawUnboxedRun
     assert issue.line_no == 7
@@ -150,7 +151,10 @@ defmodule CredoSnowplow.NoRawUnboxedRunTest do
              end
              """
              |> to_source_file()
-             |> run_check(NoRawUnboxedRun, commit_helpers: [:committed, :connection_task])
+             |> run_check(NoRawUnboxedRun,
+               commit_helper_module: MyApp.CommitHelpers,
+               commit_helpers: [:committed, :connection_task]
+             )
 
     assert issue.check == NoRawUnboxedRun
     assert issue.line_no == 8
@@ -177,7 +181,7 @@ defmodule CredoSnowplow.NoRawUnboxedRunTest do
     end
     """
     |> to_source_file()
-    |> run_check(NoRawUnboxedRun)
+    |> run_check(NoRawUnboxedRun, @my_app)
     |> refute_issues()
   end
 
@@ -196,7 +200,7 @@ defmodule CredoSnowplow.NoRawUnboxedRunTest do
     end
     """
     |> to_source_file()
-    |> run_check(NoRawUnboxedRun)
+    |> run_check(NoRawUnboxedRun, @my_app)
     |> refute_issues()
   end
 
@@ -242,7 +246,7 @@ defmodule CredoSnowplow.NoRawUnboxedRunTest do
                "Sandbox.unboxed_run can leave committed rows behind. Use Acme.DbRace.commit_now and arrange cleanup."
     end
 
-    test "does not report the default helpers" do
+    test "does not report the MyApp helpers" do
       """
       defmodule SomeRaceTest do
         use MyApp.DataCase, async: true
@@ -262,7 +266,7 @@ defmodule CredoSnowplow.NoRawUnboxedRunTest do
     end
   end
 
-  test "reports the default helper function on a configured module" do
+  test "reports the committed/1 on a configured module" do
     assert [issue] =
              """
              defmodule SomeRaceTest do
@@ -275,7 +279,7 @@ defmodule CredoSnowplow.NoRawUnboxedRunTest do
              end
              """
              |> to_source_file()
-             |> run_check(NoRawUnboxedRun, commit_helper_module: Acme.DbRace)
+             |> run_check(NoRawUnboxedRun, commit_helper_module: Acme.DbRace, commit_helpers: [:committed])
 
     assert issue.line_no == 6
     assert issue.message == "Modules that commit rows through Acme.DbRace must not be async: true."

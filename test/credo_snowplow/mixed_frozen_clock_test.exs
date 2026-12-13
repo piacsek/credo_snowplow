@@ -3,6 +3,7 @@ defmodule CredoSnowplow.MixedFrozenClockTest do
 
   alias CredoSnowplow.MixedFrozenClock
 
+  @my_app [clock_mock: MyApp.Clock.Mox]
   @params [clock_module: Acme.Time, clock_mock: Acme.Time.Fake]
 
   test "reports DateTime.utc_now/0 in a file that stubs the clock mock with a ~U literal" do
@@ -19,7 +20,7 @@ defmodule CredoSnowplow.MixedFrozenClockTest do
              end
              """
              |> to_source_file()
-             |> run_check(MixedFrozenClock, clock_mock: MyApp.Clock.Mox)
+             |> run_check(MixedFrozenClock, @my_app)
 
     assert issue.check == MixedFrozenClock
     assert issue.category == :warning
@@ -45,7 +46,7 @@ defmodule CredoSnowplow.MixedFrozenClockTest do
              end
              """
              |> to_source_file()
-             |> run_check(MixedFrozenClock)
+             |> run_check(MixedFrozenClock, @my_app)
 
     assert issue.check == MixedFrozenClock
     assert issue.line_no == 8
@@ -65,7 +66,7 @@ defmodule CredoSnowplow.MixedFrozenClockTest do
              end
              """
              |> to_source_file()
-             |> run_check(MixedFrozenClock)
+             |> run_check(MixedFrozenClock, @my_app)
 
     assert issue.check == MixedFrozenClock
     assert issue.line_no == 6
@@ -84,7 +85,7 @@ defmodule CredoSnowplow.MixedFrozenClockTest do
              end
              """
              |> to_source_file()
-             |> run_check(MixedFrozenClock)
+             |> run_check(MixedFrozenClock, @my_app)
 
     assert issue.check == MixedFrozenClock
     assert issue.line_no == 6
@@ -104,7 +105,7 @@ defmodule CredoSnowplow.MixedFrozenClockTest do
              end
              """
              |> to_source_file()
-             |> run_check(MixedFrozenClock)
+             |> run_check(MixedFrozenClock, @my_app)
 
     assert issue.check == MixedFrozenClock
   end
@@ -126,7 +127,7 @@ defmodule CredoSnowplow.MixedFrozenClockTest do
       end
       """
       |> to_source_file()
-      |> run_check(MixedFrozenClock)
+      |> run_check(MixedFrozenClock, @my_app)
 
     assert [first, second] = Enum.sort_by(issues, & &1.line_no)
     assert first.line_no == 6
@@ -146,7 +147,7 @@ defmodule CredoSnowplow.MixedFrozenClockTest do
              end
              """
              |> to_source_file()
-             |> run_check(MixedFrozenClock)
+             |> run_check(MixedFrozenClock, @my_app)
 
     assert issue.check == MixedFrozenClock
     assert issue.line_no == 6
@@ -169,7 +170,7 @@ defmodule CredoSnowplow.MixedFrozenClockTest do
              end
              """
              |> to_source_file()
-             |> run_check(MixedFrozenClock)
+             |> run_check(MixedFrozenClock, @my_app)
 
     assert issue.check == MixedFrozenClock
     assert issue.line_no == 9
@@ -189,7 +190,7 @@ defmodule CredoSnowplow.MixedFrozenClockTest do
     end
     """
     |> to_source_file()
-    |> run_check(MixedFrozenClock)
+    |> run_check(MixedFrozenClock, @my_app)
     |> refute_issues()
   end
 
@@ -206,7 +207,7 @@ defmodule CredoSnowplow.MixedFrozenClockTest do
     end
     """
     |> to_source_file()
-    |> run_check(MixedFrozenClock)
+    |> run_check(MixedFrozenClock, @my_app)
     |> refute_issues()
   end
 
@@ -222,7 +223,7 @@ defmodule CredoSnowplow.MixedFrozenClockTest do
     end
     """
     |> to_source_file()
-    |> run_check(MixedFrozenClock)
+    |> run_check(MixedFrozenClock, @my_app)
     |> refute_issues()
   end
 
@@ -238,7 +239,7 @@ defmodule CredoSnowplow.MixedFrozenClockTest do
     end
     """
     |> to_source_file()
-    |> run_check(MixedFrozenClock)
+    |> run_check(MixedFrozenClock, @my_app)
     |> refute_issues()
   end
 
@@ -254,7 +255,7 @@ defmodule CredoSnowplow.MixedFrozenClockTest do
     end
     """
     |> to_source_file()
-    |> run_check(MixedFrozenClock)
+    |> run_check(MixedFrozenClock, @my_app)
     |> refute_issues()
   end
 
@@ -292,7 +293,7 @@ defmodule CredoSnowplow.MixedFrozenClockTest do
                "This file freezes Acme.Time.Fake but reads the wall clock here. Read Acme.Time instead."
     end
 
-    test "does not treat a stub on the default mock as a freeze" do
+    test "does not treat a stub on the MyApp mock as a freeze" do
       """
       defmodule FrozenTest do
         test "frozen" do

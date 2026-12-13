@@ -4,8 +4,8 @@ defmodule CredoSnowplow.SandboxModeInAsyncTest do
     category: :warning,
     exit_status: 3,
     param_defaults: [
-      commit_helper_module: MyApp.CommitHelpers,
-      commit_helpers: [:committed]
+      commit_helper_module: nil,
+      commit_helpers: []
     ],
     explanations: [
       check: """
@@ -15,7 +15,7 @@ defmodule CredoSnowplow.SandboxModeInAsyncTest do
       `stop_owner` ordering after the case template drains background tasks. Shared mode
       (`Sandbox.mode(repo, {:shared, pid})` or `start_owner!(repo, shared: true)`) lets every
       concurrent test use one connection. `Sandbox.unboxed_run` and the project's commit
-      helpers (by default `MyApp.CommitHelpers.committed`) write outside the sandbox
+      helpers (for example `MyApp.CommitHelpers.committed`) write outside the sandbox
       transaction, so concurrent tests see the rows.
 
       Use the case template's `setup_sandbox(tags)` (for example
@@ -29,16 +29,20 @@ defmodule CredoSnowplow.SandboxModeInAsyncTest do
       Guide: https://hexdocs.pm/credo_snowplow/flaky-tests.html#leave-sandbox-checkout-and-mode-to-the-case-template
       """,
       params: [
-        commit_helper_module: "The module whose helpers commit rows outside the sandbox and clean them up.",
+        commit_helper_module: "The module whose helpers commit rows outside the sandbox.",
         commit_helpers: "The functions of the commit helper module that commit rows outside the sandbox."
       ]
     ]
 
   alias CredoSnowplow.Helpers.AsyncTestFile
+  alias CredoSnowplow.Helpers.ModuleRef
 
   def run(%SourceFile{} = source_file, params \\ []) do
     issue_meta = IssueMeta.for(source_file, params)
-    commit_helpers = {helper_alias(params), Params.get(params, :commit_helpers, __MODULE__)}
+
+    commit_helpers =
+      {ModuleRef.last_segment(Params.get(params, :commit_helper_module, __MODULE__)),
+       Params.get(params, :commit_helpers, __MODULE__)}
 
     source_file
     |> SourceFile.ast()
@@ -47,14 +51,6 @@ defmodule CredoSnowplow.SandboxModeInAsyncTest do
     |> Enum.uniq()
     |> Enum.sort()
     |> Enum.map(fn {line_no, call} -> issue(issue_meta, line_no, call) end)
-  end
-
-  defp helper_alias(params) do
-    params
-    |> Params.get(:commit_helper_module, __MODULE__)
-    |> Module.split()
-    |> List.last()
-    |> String.to_atom()
   end
 
   defp violations(body, commit_helpers) do

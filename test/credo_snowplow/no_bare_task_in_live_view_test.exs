@@ -23,7 +23,7 @@ defmodule CredoSnowplow.NoBareTaskInLiveViewTest do
              end
              """
              |> to_source_file()
-             |> run_check(NoBareTaskInLiveView)
+             |> run_check(NoBareTaskInLiveView, task_helpers: [:start_background])
 
     assert issue.check == NoBareTaskInLiveView
     assert issue.category == :warning
@@ -112,7 +112,7 @@ defmodule CredoSnowplow.NoBareTaskInLiveViewTest do
     assert issue.line_no == 5
   end
 
-  test "does not report the default task helper when custom task helpers are given" do
+  test "does not report an unconfigured task helper when custom task helpers are given" do
     """
     defmodule MyAppWeb.PageLive do
       use MyAppWeb, :live_view
@@ -185,7 +185,7 @@ defmodule CredoSnowplow.NoBareTaskInLiveViewTest do
                  "Use start_async/3 or assign_async/3 so tests can await the work with await_async!/2."
     end
 
-    test "no longer names the default helper once a custom one is given" do
+    test "no longer names render_async! once a custom one is given" do
       assert [issue] =
                """
                defmodule MyAppWeb.PageLive do

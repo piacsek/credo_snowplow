@@ -4,13 +4,13 @@ defmodule CredoSnowplow.WallClockWithFreezeClock do
     category: :warning,
     exit_status: 3,
     param_defaults: [
-      clock_module: MyApp.Clock,
-      freeze_helper: :freeze_clock!,
-      freeze_helper_module: MyApp.ClockHelpers
+      clock_module: nil,
+      freeze_helper: nil,
+      freeze_helper_module: nil
     ],
     explanations: [
       check: """
-      A file that freezes the clock module with the freeze helper (by default
+      A file that freezes the clock module with the freeze helper (for example
       `MyApp.ClockHelpers.freeze_clock!/1`) must not also read the wall clock with
       `DateTime.utc_now`, `Date.utc_today`, `DateTime.now`, `NaiveDateTime.utc_now` or
       `NaiveDateTime.local_now`.
@@ -37,6 +37,8 @@ defmodule CredoSnowplow.WallClockWithFreezeClock do
       ]
     ]
 
+  alias CredoSnowplow.Helpers.ModuleRef
+
   @wall_clock [
     {:DateTime, :utc_now},
     {:Date, :utc_today},
@@ -53,9 +55,7 @@ defmodule CredoSnowplow.WallClockWithFreezeClock do
     helper_module =
       params
       |> Params.get(:freeze_helper_module, __MODULE__)
-      |> Module.split()
-      |> List.last()
-      |> String.to_atom()
+      |> ModuleRef.last_segment()
 
     message = message(params)
 

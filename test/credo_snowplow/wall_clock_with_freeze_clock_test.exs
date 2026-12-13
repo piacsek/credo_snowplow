@@ -6,6 +6,7 @@ defmodule CredoSnowplow.WallClockWithFreezeClockTest do
   @message "This file freezes the clock with freeze_clock!/1 but reads the wall clock here. " <>
              "Read the clock or the frozen value instead."
 
+  @my_app [freeze_helper: :freeze_clock!, freeze_helper_module: MyApp.ClockHelpers]
   @params [clock_module: Acme.Time, freeze_helper: :pin_time!, freeze_helper_module: Acme.TimeHelpers]
 
   test "reports a wall-clock read in a file that calls freeze_clock!/1" do
@@ -24,10 +25,7 @@ defmodule CredoSnowplow.WallClockWithFreezeClockTest do
              end
              """
              |> to_source_file()
-             |> run_check(WallClockWithFreezeClock,
-               freeze_helper: :freeze_clock!,
-               freeze_helper_module: MyApp.ClockHelpers
-             )
+             |> run_check(WallClockWithFreezeClock, @my_app)
 
     assert issue.check == WallClockWithFreezeClock
     assert issue.line_no == 8
@@ -51,7 +49,7 @@ defmodule CredoSnowplow.WallClockWithFreezeClockTest do
       end
       """
       |> to_source_file()
-      |> run_check(WallClockWithFreezeClock)
+      |> run_check(WallClockWithFreezeClock, @my_app)
 
     assert [first, second, third, fourth, fifth] = Enum.sort_by(issues, & &1.line_no)
     assert first.line_no == 6
@@ -78,7 +76,7 @@ defmodule CredoSnowplow.WallClockWithFreezeClockTest do
              end
              """
              |> to_source_file()
-             |> run_check(WallClockWithFreezeClock)
+             |> run_check(WallClockWithFreezeClock, @my_app)
 
     assert issue.line_no == 6
   end
@@ -99,7 +97,7 @@ defmodule CredoSnowplow.WallClockWithFreezeClockTest do
     end
     """
     |> to_source_file()
-    |> run_check(WallClockWithFreezeClock)
+    |> run_check(WallClockWithFreezeClock, @my_app)
     |> refute_issues()
   end
 
@@ -115,7 +113,7 @@ defmodule CredoSnowplow.WallClockWithFreezeClockTest do
     end
     """
     |> to_source_file()
-    |> run_check(WallClockWithFreezeClock)
+    |> run_check(WallClockWithFreezeClock, @my_app)
     |> refute_issues()
   end
 
@@ -133,7 +131,7 @@ defmodule CredoSnowplow.WallClockWithFreezeClockTest do
     end
     """
     |> to_source_file()
-    |> run_check(WallClockWithFreezeClock)
+    |> run_check(WallClockWithFreezeClock, @my_app)
     |> refute_issues()
   end
 
@@ -151,7 +149,7 @@ defmodule CredoSnowplow.WallClockWithFreezeClockTest do
     end
     """
     |> to_source_file()
-    |> run_check(WallClockWithFreezeClock)
+    |> run_check(WallClockWithFreezeClock, @my_app)
     |> refute_issues()
   end
 
@@ -208,7 +206,7 @@ defmodule CredoSnowplow.WallClockWithFreezeClockTest do
                  "Read Acme.Time or the frozen value instead."
     end
 
-    test "does not treat the default helper as a freeze" do
+    test "does not treat the MyApp helper as a freeze" do
       """
       defmodule ClockTest do
         test "frozen" do

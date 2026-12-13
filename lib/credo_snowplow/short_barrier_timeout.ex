@@ -3,13 +3,13 @@ defmodule CredoSnowplow.ShortBarrierTimeout do
     base_priority: :high,
     category: :warning,
     exit_status: 3,
-    param_defaults: [render_async_helper: :render_async!],
+    param_defaults: [render_async_helper: nil],
     explanations: [
       check: """
       Do not give a test barrier a timeout below 1_000 ms.
 
       `assert_receive`, `assert_redirect`, `assert_patch`, `assert_push_event`,
-      `render_async` and the project's checked render_async helper (by default
+      `render_async` and the project's checked render_async helper (for example
       `render_async!`) wait for work that runs in another process. On a loaded CI
       runner that work can take longer than a few hundred milliseconds, so a short
       timeout fails a correct test. A passing test returns as soon as the message
@@ -38,7 +38,7 @@ defmodule CredoSnowplow.ShortBarrierTimeout do
     issue_meta = IssueMeta.for(source_file, params)
     ast = SourceFile.ast(source_file)
     attributes = integer_attributes(ast)
-    timeouts = @last_argument_timeouts ++ [Params.get(params, :render_async_helper, __MODULE__)]
+    timeouts = @last_argument_timeouts ++ List.wrap(Params.get(params, :render_async_helper, __MODULE__))
 
     ast
     |> Macro.prewalk([], fn node, acc -> collect(node, acc, attributes, timeouts) end)

@@ -736,7 +736,7 @@ defmodule CredoSnowplow.ConfirmFormWithoutBarrierTest do
     end
   end
 
-  test "accepts a submit followed by the default render_async helper" do
+  test "accepts a submit followed by a configured render_async helper" do
     """
     defmodule ConfirmTest do
       test "confirms" do
@@ -747,7 +747,7 @@ defmodule CredoSnowplow.ConfirmFormWithoutBarrierTest do
     end
     """
     |> to_source_file()
-    |> run_check(ConfirmFormWithoutBarrier)
+    |> run_check(ConfirmFormWithoutBarrier, render_async_helper: :render_async!)
     |> refute_issues()
   end
 
@@ -767,7 +767,7 @@ defmodule CredoSnowplow.ConfirmFormWithoutBarrierTest do
       |> refute_issues()
     end
 
-    test "no longer accepts the default helper as a barrier" do
+    test "ignores an unconfigured helper as a barrier" do
       """
       defmodule ConfirmTest do
         test "confirms" do

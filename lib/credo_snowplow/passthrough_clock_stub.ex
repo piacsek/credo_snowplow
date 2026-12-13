@@ -4,13 +4,13 @@ defmodule CredoSnowplow.PassthroughClockStub do
     category: :warning,
     exit_status: 3,
     param_defaults: [
-      clock_mock: MyApp.Clock.Mox,
-      clock_real: MyApp.Clock.Real,
-      freeze_helper: :freeze_clock!
+      clock_mock: nil,
+      clock_real: nil,
+      freeze_helper: nil
     ],
     explanations: [
       check: """
-      A `stub` or `expect` on the clock mock (by default `MyApp.Clock.Mox`) that returns the
+      A `stub` or `expect` on the clock mock (for example `MyApp.Clock.Mox`) that returns the
       wall clock (`&DateTime.utc_now/0`, `&Date.utc_today/0`, `&NaiveDateTime.utc_now/0`, or a
       `fn` that only calls one of them) freezes nothing. It reads like a frozen clock, so
       readers and reviewers assume the test is deterministic when it is not.
@@ -18,7 +18,7 @@ defmodule CredoSnowplow.PassthroughClockStub do
       When the case templates already call `Mox.stub_with(MyApp.Clock.Mox, MyApp.Clock.Real)`,
       such a stub is redundant: delete it. When it deliberately undoes a module-level freeze,
       write `Mox.stub_with(MyApp.Clock.Mox, MyApp.Clock.Real)` instead, which also resets
-      `utc_now/1`. To freeze time, use the freeze helper (by default `freeze_clock!/1`).
+      `utc_now/1`. To freeze time, use the freeze helper (for example `freeze_clock!/1`).
 
       The mock is matched when the written alias is a trailing part of the configured module,
       so `alias MyApp.Clock` followed by `Clock.Mox`, or `alias MyApp.ClockMock` followed by

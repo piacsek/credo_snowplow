@@ -6,6 +6,7 @@ defmodule CredoSnowplow.PassthroughClockStubTest do
   @message "This MyApp.Clock.Mox stub returns the wall clock and freezes nothing. " <>
              "Freeze all clock functions at the same instant."
 
+  @my_app [clock_mock: MyApp.Clock.Mox]
   @params [clock_mock: Acme.Time.Fake, clock_real: Acme.Time.System, freeze_helper: :pin_time!]
 
   test "reports a captured DateTime.utc_now/0" do
@@ -21,7 +22,7 @@ defmodule CredoSnowplow.PassthroughClockStubTest do
              end
              """
              |> to_source_file()
-             |> run_check(PassthroughClockStub, clock_mock: MyApp.Clock.Mox)
+             |> run_check(PassthroughClockStub, @my_app)
 
     assert issue.check == PassthroughClockStub
     assert issue.line_no == 5
@@ -41,7 +42,7 @@ defmodule CredoSnowplow.PassthroughClockStubTest do
       end
       """
       |> to_source_file()
-      |> run_check(PassthroughClockStub)
+      |> run_check(PassthroughClockStub, @my_app)
 
     assert [first, second] = Enum.sort_by(issues, & &1.line_no)
     assert first.line_no == 5
@@ -61,7 +62,7 @@ defmodule CredoSnowplow.PassthroughClockStubTest do
       end
       """
       |> to_source_file()
-      |> run_check(PassthroughClockStub)
+      |> run_check(PassthroughClockStub, @my_app)
 
     assert [first, second] = Enum.sort_by(issues, & &1.line_no)
     assert first.line_no == 5
@@ -84,7 +85,7 @@ defmodule CredoSnowplow.PassthroughClockStubTest do
       end
       """
       |> to_source_file()
-      |> run_check(PassthroughClockStub)
+      |> run_check(PassthroughClockStub, @my_app)
 
     assert [first, second] = Enum.sort_by(issues, & &1.line_no)
     assert first.line_no == 8
@@ -105,7 +106,7 @@ defmodule CredoSnowplow.PassthroughClockStubTest do
     end
     """
     |> to_source_file()
-    |> run_check(PassthroughClockStub)
+    |> run_check(PassthroughClockStub, @my_app)
     |> refute_issues()
   end
 
@@ -121,7 +122,7 @@ defmodule CredoSnowplow.PassthroughClockStubTest do
     end
     """
     |> to_source_file()
-    |> run_check(PassthroughClockStub)
+    |> run_check(PassthroughClockStub, @my_app)
     |> refute_issues()
   end
 
@@ -158,7 +159,7 @@ defmodule CredoSnowplow.PassthroughClockStubTest do
                  "Use pin_time!/1 to freeze time. To reset, use Mox.stub_with(Acme.Time.Fake, Acme.Time.System)."
     end
 
-    test "does not report a passthrough on the default mock" do
+    test "does not report a passthrough on the MyApp mock" do
       """
       defmodule ClockTest do
         test "passthrough" do

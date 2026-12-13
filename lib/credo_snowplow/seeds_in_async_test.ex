@@ -4,18 +4,19 @@ defmodule CredoSnowplow.SeedsInAsyncTest do
     category: :warning,
     exit_status: 3,
     param_defaults: [
-      seeds_module: MyApp.Seeds,
-      seed_function: :seed!
+      seeds_module: nil,
+      seed_function: nil
     ],
     explanations: [
       check: """
-      A full seed run (by default `MyApp.Seeds.seed!`) and the `priv/repo*/seeds.exs` scripts
+      A full seed run (for example `MyApp.Seeds.seed!`) and the `priv/repo*/seeds.exs` scripts
       write fixed unique keys (demo accounts, emails, lookup codes) and global feature flags.
       In an `async: true` file the sandbox transaction holds every one of those keys
       uncommitted for the whole run, so every concurrent test that writes the same key waits
       on it, deadlocks (40P01) or times out (57014).
 
-      Run full seeds only from a synchronous test file.
+      Run full seeds only from a synchronous test file. Seed scripts are always checked.
+      To check a project function too, set both `seeds_module` and `seed_function`.
 
       Note: this check only catches `async: true` occurrences in the test file itself.
       If a custom Case macro adds an `async: true` opt, it won't be reported by this check.
@@ -37,9 +38,9 @@ defmodule CredoSnowplow.SeedsInAsyncTest do
     ast = SourceFile.ast(source_file)
 
     if AsyncTestFile.async_true?(ast) do
-      seeds_parts = module_parts(Params.get(params, :seeds_module, __MODULE__))
+      seeds_module = Params.get(params, :seeds_module, __MODULE__)
       seed_function = Params.get(params, :seed_function, __MODULE__)
-      seeds_modules = seeds_modules(ast, seeds_parts)
+      seeds_modules = seeds_modules(ast, seeds_module)
 
       ast
       |> seed_call_lines(seeds_modules, seed_function)
@@ -55,7 +56,11 @@ defmodule CredoSnowplow.SeedsInAsyncTest do
     |> Enum.map(&String.to_atom/1)
   end
 
-  defp seeds_modules(ast, seeds_parts) do
+  defp seeds_modules(_ast, nil), do: MapSet.new()
+
+  defp seeds_modules(ast, seeds_module) do
+    seeds_parts = module_parts(seeds_module)
+
     ast
     |> Macro.prewalk(MapSet.new([seeds_parts]), fn
       {:alias, _, [aliased | opts]} = node, acc ->
