@@ -39,6 +39,11 @@ with `MyApp` defaults. Set them on the check's tuple:
 {CredoSnowplow.RequireFreezeClock, [files: %{included: ["test/**/*.exs"]}, clock_mock: Acme.Clock.Mock]}
 ```
 
+The checks that look for the repo (`DdlInAsyncTest`, `ConstantAdvisoryLock`, `NoMigrationTests`, `OnExitDb`)
+match any module whose last segment is `Repo` by default, such as `MyApp.Repo`, but not `MyApp.ReadRepo`.
+Setting `repo_modules:` replaces that default, so a project with a second repo lists both, for example
+`repo_modules: [Repo, MyApp.ReadRepo]`, on each of them.
+
 The project lists each check's params and defaults with:
 
 ```bash

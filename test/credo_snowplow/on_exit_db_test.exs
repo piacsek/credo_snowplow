@@ -455,7 +455,7 @@ defmodule CredoSnowplow.OnExitDbTest do
       assert issue.line_no == 5
     end
 
-    test "does not report a default database alias once the aliases are configured" do
+    test "does not report the default database modules once others are configured" do
       """
       defmodule SomeTest do
         use ExUnit.Case
@@ -469,7 +469,7 @@ defmodule CredoSnowplow.OnExitDbTest do
       end
       """
       |> to_source_file()
-      |> run_check(OnExitDb, db_aliases: [:Store])
+      |> run_check(OnExitDb, repo_modules: [MyApp.Store], flag_module: MyApp.Flags, db_aliases: [])
       |> refute_issues()
     end
 
@@ -611,5 +611,59 @@ defmodule CredoSnowplow.OnExitDbTest do
 
       assert issue.line_no == 6
     end
+  end
+
+  test "reports a call on a configured repo inside on_exit" do
+    assert [issue] =
+             """
+             defmodule SomeTest do
+               use ExUnit.Case
+
+               setup do
+                 on_exit(fn -> Repo.Primary.delete_all(Thing) end)
+                 :ok
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(OnExitDb, repo_modules: [MyApp.Repo.Primary])
+
+    assert issue.line_no == 5
+  end
+
+  test "reports a write on a configured flag module inside on_exit" do
+    assert [issue] =
+             """
+             defmodule SomeTest do
+               use ExUnit.Case
+
+               setup do
+                 on_exit(fn -> Flags.clear(:some_flag) end)
+                 :ok
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(OnExitDb, flag_module: MyApp.Flags)
+
+    assert issue.line_no == 5
+  end
+
+  test "reports a fully written repo inside on_exit with default params" do
+    assert [issue] =
+             """
+             defmodule SomeTest do
+               use ExUnit.Case
+
+               setup do
+                 on_exit(fn -> Acme.Repo.delete_all(User) end)
+                 :ok
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(OnExitDb)
+
+    assert issue.line_no == 5
   end
 end

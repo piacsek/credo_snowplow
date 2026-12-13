@@ -293,4 +293,81 @@ defmodule CredoSnowplow.NoMigrationTestsTest do
     |> run_check(NoMigrationTests)
     |> refute_issues()
   end
+
+  test "it reports a migration module of a repo aliased with as:" do
+    assert [issue] =
+             """
+             defmodule SomeTest do
+               use MyApp.DataCase
+
+               alias MyApp.Repo, as: DB
+
+               test "up" do
+                 DB.Migrations.AddThing.up()
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(NoMigrationTests)
+
+    assert issue.line_no == 7
+  end
+
+  test "it reports a migration module of a fully written repo with default params" do
+    assert [issue] =
+             """
+             defmodule SomeTest do
+               test "up" do
+                 Acme.Repo.Migrations.AddThing.up()
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(NoMigrationTests)
+
+    assert issue.line_no == 3
+  end
+
+  test "it reports an alias of a migration module of a fully written repo with default params" do
+    assert [issue] =
+             """
+             defmodule SomeTest do
+               alias Acme.Repo.Migrations.AddThing
+             end
+             """
+             |> to_source_file()
+             |> run_check(NoMigrationTests)
+
+    assert issue.line_no == 2
+  end
+
+  test "it reports a multi-alias of a migration module of a fully written repo with default params" do
+    issues =
+      """
+      defmodule SomeTest do
+        alias Acme.Repo.Migrations.{AddThing}
+      end
+      """
+      |> to_source_file()
+      |> run_check(NoMigrationTests)
+
+    assert [first, second] = issues
+    assert first.line_no == 2
+    assert second.line_no == 2
+  end
+
+  test "it reports a repo migration module nested under another Migrations segment" do
+    assert [issue] =
+             """
+             defmodule SomeTest do
+               test "up" do
+                 Acme.Migrations.Repo.Migrations.AddThing.up()
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(NoMigrationTests)
+
+    assert issue.line_no == 3
+  end
 end

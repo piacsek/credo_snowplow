@@ -146,4 +146,57 @@ defmodule CredoSnowplow.FunWithFlagsWriteWithAsyncTest do
       |> refute_issues()
     end
   end
+
+  test "reports a flag write through an as: alias of the flag module" do
+    assert [issue] =
+             """
+             defmodule SomeTest do
+               use ExUnit.Case, async: true
+
+               alias FunWithFlags, as: Flags
+
+               test "enables" do
+                 Flags.enable(:some_flag)
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(FunWithFlagsWriteWithAsync)
+
+    assert issue.line_no == 7
+  end
+
+  test "does not report a call on a different module aliased to the flag module's short name" do
+    """
+    defmodule SomeTest do
+      use ExUnit.Case, async: true
+
+      alias Other.Flags
+
+      test "enables" do
+        Flags.enable(:some_flag)
+      end
+    end
+    """
+    |> to_source_file()
+    |> run_check(FunWithFlagsWriteWithAsync, flag_module: Acme.Flags)
+    |> refute_issues()
+  end
+
+  test "reports a flag write through a bare short name of the flag module" do
+    assert [issue] =
+             """
+             defmodule SomeTest do
+               use ExUnit.Case, async: true
+
+               test "enables" do
+                 Flags.enable(:some_flag)
+               end
+             end
+             """
+             |> to_source_file()
+             |> run_check(FunWithFlagsWriteWithAsync, flag_module: Acme.Flags)
+
+    assert issue.line_no == 5
+  end
 end

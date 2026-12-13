@@ -33,6 +33,8 @@ defmodule CredoSnowplow.EnvWriteWithoutRestore do
       ]
     ]
 
+  alias CredoSnowplow.ModuleRef
+
   @env_writes %{
     Application: [:put_env, :delete_env, :put_all_env],
     System: [:put_env, :delete_env]
@@ -43,7 +45,7 @@ defmodule CredoSnowplow.EnvWriteWithoutRestore do
   def run(%SourceFile{} = source_file, params \\ []) do
     issue_meta = IssueMeta.for(source_file, params)
     ast = unpipe(SourceFile.ast(source_file))
-    helpers = Enum.map(Params.get(params, :restoring_helpers, __MODULE__), &inspect/1)
+    helpers = Params.get(params, :restoring_helpers, __MODULE__)
 
     if references_helper?(ast, helpers) do
       []
@@ -74,10 +76,12 @@ defmodule CredoSnowplow.EnvWriteWithoutRestore do
   end
 
   defp references_helper?(ast, helpers) do
+    aliases = ModuleRef.aliases(ast)
+
     {_ast, found?} =
       Macro.prewalk(ast, false, fn
-        {:__aliases__, _, parts} = node, acc ->
-          {node, acc or (Enum.all?(parts, &is_atom/1) and Enum.join(parts, ".") in helpers)}
+        {:__aliases__, _, _parts} = node, acc ->
+          {node, acc or ModuleRef.refers_to_any?(node, helpers, aliases)}
 
         node, acc ->
           {node, acc}

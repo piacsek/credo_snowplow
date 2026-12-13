@@ -4,7 +4,7 @@ defmodule CredoSnowplow.NoMigrationTests do
     category: :warning,
     exit_status: 3,
     param_defaults: [
-      repo_modules: [MyApp.Repo],
+      repo_modules: [Repo],
       migration_paths: ["repo/migrations"]
     ],
     explanations: [
@@ -24,8 +24,9 @@ defmodule CredoSnowplow.NoMigrationTests do
       and verify the migration by running it (`mix ecto.migrate` and
       `mix ecto.rollback`) before you push.
 
-      Repos are matched on the last segment of their alias, so `alias MyApp.Repo`
-      followed by `Repo.Migrations.AddThing` counts.
+      A written module matches a configured repo when one name is the trailing part
+      of the other, before or after `alias`. With the default `Repo`, `MyApp.Repo.Migrations.AddThing`
+      counts, and so does `alias MyApp.Repo, as: DB` followed by `DB.Migrations.AddThing`.
 
       Guide: https://hexdocs.pm/credo_snowplow/flaky-tests.html#keep-migrations-out-of-the-test-suite
       """,
@@ -35,13 +36,16 @@ defmodule CredoSnowplow.NoMigrationTests do
       ]
     ]
 
+  alias CredoSnowplow.ModuleRef
+
   @message "Do not test migrations: test the behavior the schema enables, and run the migration to verify it."
 
   def run(%SourceFile{} = source_file, params \\ []) do
     issue_meta = IssueMeta.for(source_file, params)
 
     config = %{
-      repos: params |> Params.get(:repo_modules, __MODULE__) |> Enum.map(&last_segment/1),
+      repos: Params.get(params, :repo_modules, __MODULE__),
+      aliases: ModuleRef.aliases(SourceFile.ast(source_file)),
       paths: Params.get(params, :migration_paths, __MODULE__)
     }
 
@@ -75,17 +79,13 @@ defmodule CredoSnowplow.NoMigrationTests do
     []
   end
 
-  defp last_segment(module) do
-    module |> Module.split() |> List.last() |> String.to_atom()
-  end
-
   defp encode_literal(literal, meta) do
     {:ok, {:__block__, meta, [literal]}}
   end
 
   defp collect({{:., _, [{:__aliases__, _, base}, :{}]}, meta, children} = node, lines, config)
        when is_list(base) and is_list(children) do
-    if Enum.any?(children, &multi_alias_migration?(base, &1, config.repos)) do
+    if Enum.any?(children, &multi_alias_migration?(base, &1, config)) do
       {node, [meta[:line] | lines]}
     else
       {node, lines}
@@ -93,7 +93,7 @@ defmodule CredoSnowplow.NoMigrationTests do
   end
 
   defp collect({:__aliases__, meta, segments} = node, lines, config) when is_list(segments) do
-    if migration_module?(segments, config.repos) do
+    if migration_module?(segments, config) do
       {node, [meta[:line] | lines]}
     else
       {node, lines}
@@ -128,25 +128,28 @@ defmodule CredoSnowplow.NoMigrationTests do
     {node, lines}
   end
 
-  defp migration_module?([:Ecto, :Migrator | _rest], _repos) do
+  defp migration_module?([:Ecto, :Migrator | _rest], _config) do
     true
   end
 
-  defp migration_module?([:Ecto, :Migration | _rest], _repos) do
+  defp migration_module?([:Ecto, :Migration | _rest], _config) do
     true
   end
 
-  defp migration_module?(segments, repos) do
+  defp migration_module?(segments, config) do
     segments
-    |> Enum.chunk_every(2, 1, :discard)
-    |> Enum.any?(fn [repo, next] -> repo in repos and next == :Migrations end)
+    |> Enum.with_index()
+    |> Enum.any?(fn {segment, index} ->
+      segment == :Migrations and index > 0 and
+        ModuleRef.refers_to_any?({:__aliases__, [], Enum.take(segments, index)}, config.repos, config.aliases)
+    end)
   end
 
-  defp multi_alias_migration?(base, {:__aliases__, _, segments}, repos) when is_list(segments) do
-    migration_module?(base ++ segments, repos)
+  defp multi_alias_migration?(base, {:__aliases__, _, segments}, config) when is_list(segments) do
+    migration_module?(base ++ segments, config)
   end
 
-  defp multi_alias_migration?(_base, _child, _repos) do
+  defp multi_alias_migration?(_base, _child, _config) do
     false
   end
 
