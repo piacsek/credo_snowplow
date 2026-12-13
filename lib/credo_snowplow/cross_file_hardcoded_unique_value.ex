@@ -21,11 +21,12 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
       A literal is fine inside one file, because its tests run one after another, and in
       sync files, because they run after the async phase. This check reports a literal for a
       configured unique column that two or more async test files insert into the same table,
-      through any factory (`insert`, `insert_list`, `build`, `params_for` and friends), a
-      struct passed to `Repo.insert`, or a param map. Any UUID or integer id counts too (a
-      negative id as well: it avoids the sequence, not another file). Let the factory
-      sequence generate the value, interpolate `System.unique_integer([:positive])` or
-      `Ecto.UUID.generate()`, or give each file its own value.
+      through any factory (`insert`, `insert_list`, `params_for` and friends), a `build` that
+      reaches an insert in the same test body, a struct passed to `Repo.insert`, or a param
+      map. Any UUID or integer id counts too (a negative id as well: it avoids the sequence,
+      not another file). Let the factory sequence generate the value, interpolate
+      `System.unique_integer([:positive])` or `Ecto.UUID.generate()`, or give each file its
+      own value.
 
       The check compares files with each other, so it only sees every file on a full
       `mix credo` run. A run on a few paths can miss a collision with a file it did not read.
@@ -51,9 +52,12 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
   alias Credo.Execution.ExecutionIssues
   alias CredoSnowplow.AsyncTestFile
 
-  @factory_calls [:insert, :insert!, :insert_list, :build, :build_list, :params_for, :string_params_for]
+  @insert_factory_calls [:insert, :insert!, :insert_list]
+  @build_calls [:build, :build_list]
+  @factory_calls @insert_factory_calls ++ @build_calls ++ [:params_for, :string_params_for]
   @list_calls [:insert_list, :build_list]
   @repo_insert_calls [:insert, :insert!, :insert_or_update, :insert_or_update!]
+  @insert_calls Enum.uniq(@insert_factory_calls ++ @repo_insert_calls)
   @uuid ~r/\A[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}\z/
 
   @impl true
@@ -123,12 +127,20 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
 
     if AsyncTestFile.async_true?(ast) do
       attributes = module_attributes(ast)
+      inserted_builds = inserted_builds(ast)
 
       ast
-      |> Macro.prewalk([], fn node, acc ->
-        call = unpipe(node)
-        {skip_struct_fields(call), node_occurrences(call, attributes, config) ++ acc}
-      end)
+      |> Macro.traverse(
+        {0, []},
+        fn node, {depth, acc} ->
+          call = unpipe(node)
+          inserted? = depth > 0 or MapSet.member?(inserted_builds, call)
+          occurrences = node_occurrences(call, inserted?, attributes, config)
+          {skip_struct_fields(call), {depth + insert_depth(call), occurrences ++ acc}}
+        end,
+        fn node, {depth, acc} -> {node, {depth - insert_depth(node), acc}} end
+      )
+      |> elem(1)
       |> elem(1)
       |> Enum.map(fn {key, line} -> {key, source_file, line} end)
     else
@@ -144,6 +156,74 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
     node
   end
 
+  defp inserted_builds(ast) do
+    ast
+    |> Macro.prewalk(MapSet.new(), fn
+      {:__block__, _, exprs} = node, acc -> {node, block_inserted_builds(exprs, acc)}
+      node, acc -> {node, acc}
+    end)
+    |> elem(1)
+  end
+
+  defp block_inserted_builds([], acc) do
+    acc
+  end
+
+  defp block_inserted_builds([{:=, _, [{var, _, context}, value]} | rest], acc)
+       when is_atom(var) and is_atom(context) do
+    builds = matching_nodes(value, &build_call?/1)
+
+    if builds != [] and inserts_variable?(rest, var) do
+      block_inserted_builds(rest, MapSet.union(acc, MapSet.new(builds)))
+    else
+      block_inserted_builds(rest, acc)
+    end
+  end
+
+  defp block_inserted_builds([_expr | rest], acc) do
+    block_inserted_builds(rest, acc)
+  end
+
+  defp build_call?({call, _meta, args}) when is_list(args) do
+    call_name(call) in @build_calls
+  end
+
+  defp build_call?(_node) do
+    false
+  end
+
+  defp insert_call?({call, _meta, args}) when is_list(args) do
+    call_name(call) in @insert_calls
+  end
+
+  defp insert_call?(_node) do
+    false
+  end
+
+  defp inserts_variable?(exprs, var) do
+    Enum.any?(exprs, fn expr ->
+      matching_nodes(expr, &insert_call?/1) != [] and
+        matching_nodes(expr, &match?({^var, _, context} when is_atom(context), &1)) != []
+    end)
+  end
+
+  defp matching_nodes(ast, match?) do
+    ast
+    |> Macro.prewalk([], fn node, acc ->
+      call = unpipe(node)
+      {call, if(match?.(call), do: [call | acc], else: acc)}
+    end)
+    |> elem(1)
+  end
+
+  defp insert_depth({call, _meta, args}) when is_list(args) do
+    if call_name(call) in @insert_calls, do: 1, else: 0
+  end
+
+  defp insert_depth(_node) do
+    0
+  end
+
   defp skip_struct_fields({:%, meta, [struct_alias, {:%{}, fields_meta, fields}]}) do
     {:%, meta, [struct_alias, {:struct_fields, fields_meta, fields}]}
   end
@@ -152,18 +232,21 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
     node
   end
 
-  defp node_occurrences({:%{}, _meta, _pairs} = node, attributes, config) do
+  defp node_occurrences({:%{}, _meta, _pairs} = node, _inserted?, attributes, config) do
     param_map_occurrences(node, attributes, config)
   end
 
-  defp node_occurrences({call, meta, args}, attributes, config) when is_list(args) do
-    case call_name(call) do
-      nil -> []
-      name -> call_occurrences(name, args, meta, attributes, config)
+  defp node_occurrences({call, meta, args}, inserted?, attributes, config) when is_list(args) do
+    name = call_name(call)
+
+    if name in @build_calls and not inserted? do
+      []
+    else
+      call_occurrences(name, args, meta, attributes, config)
     end
   end
 
-  defp node_occurrences(_node, _attributes, _config) do
+  defp node_occurrences(_node, _inserted?, _attributes, _config) do
     []
   end
 

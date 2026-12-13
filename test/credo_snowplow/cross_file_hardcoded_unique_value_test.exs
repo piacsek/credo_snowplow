@@ -213,6 +213,149 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
     )
   end
 
+  test "does not report a build that is never inserted" do
+    refute_issues(
+      run_on([
+        {"test/a_test.exs", async_file("build(:user, email: \"alice@example.com\")")},
+        {"test/b_test.exs", async_file("build(:user, email: \"alice@example.com\")")}
+      ])
+    )
+  end
+
+  test "does not report a build_list that is never inserted" do
+    refute_issues(
+      run_on([
+        {"test/a_test.exs", async_file("build_list(2, :user, email: \"alice@example.com\")")},
+        {"test/b_test.exs", async_file("insert(:user, email: \"alice@example.com\")")}
+      ])
+    )
+  end
+
+  test "reports params_for passed to a create function" do
+    create = "{:ok, _} = Accounts.create_user(params_for(:user, email: \"alice@example.com\"))"
+
+    assert [_first, _second] =
+             run_on([
+               {"test/a_test.exs", async_file(create)},
+               {"test/b_test.exs", async_file(create)}
+             ])
+  end
+
+  test "reports params_for posted to a controller" do
+    request = "post(conn, \"/users\", user: params_for(:user, email: \"alice@example.com\"))"
+
+    assert [_first, _second] =
+             run_on([
+               {"test/a_test.exs", async_file(request)},
+               {"test/b_test.exs", async_file(request)}
+             ])
+  end
+
+  test "reports string_params_for submitted through a form" do
+    submit =
+      "view |> form(\"#f\", user: string_params_for(:user, email: \"alice@example.com\")) |> render_submit()"
+
+    assert [_first, _second] =
+             run_on([
+               {"test/a_test.exs", async_file(submit)},
+               {"test/b_test.exs", async_file(submit)}
+             ])
+  end
+
+  test "reports a build bound to a variable and inserted later in the same body" do
+    inserted = "user = build(:user, email: \"alice@example.com\")\nRepo.insert!(user)"
+
+    assert [_first, _second] =
+             run_on([
+               {"test/a_test.exs", async_file(inserted)},
+               {"test/b_test.exs", async_file(inserted)}
+             ])
+  end
+
+  test "reports a build bound to a variable and piped into insert later in the same body" do
+    inserted = "user = build(:user, email: \"alice@example.com\")\nuser |> Repo.insert!()"
+
+    assert [_first, _second] =
+             run_on([
+               {"test/a_test.exs", async_file(inserted)},
+               {"test/b_test.exs", async_file(inserted)}
+             ])
+  end
+
+  test "does not report a build bound to a variable that is never inserted" do
+    refute_issues(
+      run_on([
+        {"test/a_test.exs", async_file("user = build(:user, email: \"alice@example.com\")\nrender(user)")},
+        {"test/b_test.exs", async_file("user = build(:user, email: \"alice@example.com\")\nrender(user)")}
+      ])
+    )
+  end
+
+  test "does not report a build bound to a variable that is only read in an assertion" do
+    read = "user = build(:user, email: \"alice@example.com\")\nassert user.email == \"alice@example.com\""
+
+    refute_issues(
+      run_on([
+        {"test/a_test.exs", async_file(read)},
+        {"test/b_test.exs", async_file(read)}
+      ])
+    )
+  end
+
+  test "reports a build piped through a helper, bound to a variable and inserted later" do
+    inserted = "user = build(:user, email: \"alice@example.com\") |> with_avatar()\ninsert(user)"
+
+    assert [_first, _second] =
+             run_on([
+               {"test/a_test.exs", async_file(inserted)},
+               {"test/b_test.exs", async_file(inserted)}
+             ])
+  end
+
+  test "reports a build bound to a variable used inside a larger insert argument" do
+    inserted = "user = build(:user, email: \"alice@example.com\")\nRepo.insert!(%{user | name: \"x\"})"
+
+    assert [_first, _second] =
+             run_on([
+               {"test/a_test.exs", async_file(inserted)},
+               {"test/b_test.exs", async_file(inserted)}
+             ])
+  end
+
+  test "reports a build in a list bound to a variable and inserted through a captured insert" do
+    inserted = "users = [build(:user, email: \"alice@example.com\")]\nEnum.each(users, &Repo.insert!/1)"
+
+    assert [_first, _second] =
+             run_on([
+               {"test/a_test.exs", async_file(inserted)},
+               {"test/b_test.exs", async_file(inserted)}
+             ])
+  end
+
+  test "reports a build piped into Repo.insert!" do
+    assert [_first, _second] =
+             run_on([
+               {"test/a_test.exs", async_file(":user |> build(email: \"alice@example.com\") |> Repo.insert!()")},
+               {"test/b_test.exs", async_file("insert(:user, email: \"alice@example.com\")")}
+             ])
+  end
+
+  test "reports a struct passed to Repo.insert_or_update" do
+    assert [_first, _second] =
+             run_on([
+               {"test/a_test.exs", async_file("Repo.insert_or_update(%MyApp.User{email: \"alice@example.com\"})")},
+               {"test/b_test.exs", async_file("insert(:user, email: \"alice@example.com\")")}
+             ])
+  end
+
+  test "reports a build passed to Repo.insert" do
+    assert [_first, _second] =
+             run_on([
+               {"test/a_test.exs", async_file("Repo.insert(build(:user, email: \"alice@example.com\"))")},
+               {"test/b_test.exs", async_file("insert(:user, email: \"alice@example.com\")")}
+             ])
+  end
+
   test "reports a factory piped into insert" do
     assert [_first, _second] =
              run_on([
