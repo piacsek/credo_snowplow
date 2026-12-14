@@ -20,6 +20,8 @@
           # {CredoSnowplow.OrderByWithoutTieBreaker, [files: %{included: ["lib/"]}]},
           # Discourage short refute literals that can match unrelated output.
           # {CredoSnowplow.RefuteShortLiteralMatch, [files: %{included: ["test/**/*.exs"]}]},
+          # Discourage mutable Agents shared by setup_all.
+          # {CredoSnowplow.SetupAllSharedAgent, [files: %{included: ["test/**/*.exs"]}]},
 
           # Opt-in checks that require project settings. Replace the example values first.
           # List repos that execute the visible Ecto queries.
