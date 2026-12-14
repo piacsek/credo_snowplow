@@ -387,11 +387,18 @@ on_exit(fn -> MyApp.RaceHelpers.commit!(fn -> Repo.delete!(account) end) end)
 
 **Symptom.** A test that inserts a user sometimes takes seconds or times out (`57014`).
 
-**Cause.** Two async files insert the same email, subdomain or slug into a uniquely indexed column.
+**Cause.** Concurrent tests insert the same email, subdomain or slug into a uniquely indexed column.
 The second insert waits on the unique index until the first test's transaction ends.
 
-**Rule.** Values for unique columns are generated per test, never literals shared across files.
+**Rule.** Generate a distinct value per test execution. Two async modules can run together
+even if they share a file. On Elixir 1.18 and later, a single test can run concurrently
+with itself under different parameter sets.
+
 `CredoSnowplow.CrossFileHardcodedUniqueValue` checks repeated literal IDs out of the box.
+It recognizes explicit `async: true` and multiple parameter sets in a literal list such as
+`parameterize: [%{lang: :en}, %{lang: :fr}]`. An explicit shared literal `group:` serializes
+modules and parameter sets. Ordinary tests in the same module also run serially.
+
 For the factory below, set `unique_fields: %{"user" => [:email]}` if email is unique.
 This also covers `Repo.insert_all(User, [%{email: "bob@example.com"}])`. For inserts
 into an explicit table such as `"users"`, map the factory to that table with

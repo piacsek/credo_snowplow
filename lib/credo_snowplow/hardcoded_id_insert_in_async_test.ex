@@ -13,8 +13,8 @@ defmodule CredoSnowplow.HardcodedIdInsertInAsyncTest do
 
       Let the factory or the database pick the id and read it from the inserted struct.
       If a test needs a stable id, use a negative integer, which sequences never produce,
-      and keep it unique to the file: CrossFileHardcodedUniqueValue reports one shared
-      with another async file.
+      and keep it unique to the execution. CrossFileHardcodedUniqueValue reports ids
+      shared across concurrent modules or parameter sets.
       The check also reads literal lists of maps or keyword rows in `Repo.insert_all`.
       In-memory structs that are never inserted are not reported.
 

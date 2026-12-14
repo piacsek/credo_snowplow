@@ -92,7 +92,107 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
     )
   end
 
-  test "does not report the same literal used twice inside one file" do
+  test "names both conflicting modules and lines in the same file" do
+    source = """
+    defmodule CreateTest do
+      use MyApp.DataCase, async: true
+      test "creates", do: insert(:user, email: "alice@example.com")
+    end
+
+    defmodule UpdateTest do
+      use MyApp.DataCase, async: true
+      test "updates", do: Repo.insert_all(User, [%{email: "alice@example.com"}])
+    end
+    """
+
+    issues = run_on_users([{"test/users_test.exs", source}])
+    assert [first, second] = Enum.sort_by(issues, & &1.line_no)
+    assert first.line_no == 3
+    assert first.message =~ "UpdateTest"
+    assert first.message =~ "test/users_test.exs:8"
+    assert second.line_no == 8
+    assert second.message =~ "CreateTest"
+    assert second.message =~ "test/users_test.exs:3"
+  end
+
+  test "resolves attributes separately and excludes nested sync modules" do
+    source = """
+    defmodule CreateTest do
+      use MyApp.DataCase, async: true
+      @name "alice"
+      test "creates", do: insert(:user, username: @name)
+
+      defmodule SerialTest do
+        use MyApp.DataCase
+        test "updates", do: insert(:user, username: "alice")
+      end
+    end
+
+    defmodule UpdateTest do
+      use MyApp.DataCase, async: true
+      @name "bob"
+      test "updates", do: insert(:user, username: @name)
+    end
+    """
+
+    refute_issues(run_on_users([{"test/users_test.exs", source}]))
+  end
+
+  test "skips peers in the same group while reporting other groups" do
+    first = async_file("insert(:user, id: -1)") |> String.replace("async: true", "async: true, group: :users")
+    second = String.replace(first, "SomeTest", "SecondTest")
+    third = String.replace(first, ":users", ":accounts")
+    files = [{"test/a.exs", first}, {"test/b.exs", second}]
+    refute_issues(run_on(files))
+
+    issues = run_on([{"test/c.exs", third} | files])
+    assert [a, b, c] = Enum.sort_by(issues, & &1.filename)
+    refute a.message =~ "test/b.exs"
+    refute b.message =~ "test/a.exs"
+    assert c.message =~ "test/a.exs"
+    assert c.message =~ "test/b.exs"
+  end
+
+  test "reports a single literal once for concurrent parameter sets" do
+    source = """
+    defmodule LocalesTest do
+      use MyApp.DataCase, async: true, parameterize: [%{lang: :en}, %{lang: :fr}, %{lang: :de}]
+      test "localized", %{lang: lang} do
+        insert(:user, email: "alice@example.com", lang: lang)
+      end
+    end
+    """
+
+    assert [issue] = run_on_users([{"test/locales_test.exs", source}])
+    assert issue.line_no == 4
+    assert issue.message =~ "parameter sets"
+    assert issue.message =~ "LocalesTest"
+  end
+
+  test "ignores serialized, single and unknown parameter sets" do
+    for opts <- [
+          "async: false, parameterize: [%{}, %{}]",
+          "async: true, group: :users, parameterize: [%{}, %{}]",
+          "async: true, parameterize: [%{}]",
+          "async: true, parameterize: @params"
+        ] do
+      source = async_file("insert(:user, id: -1)") |> String.replace("async: true", opts)
+      refute_issues(run_on([{"test/users_test.exs", source}]))
+    end
+  end
+
+  test "does not treat parameter definitions as repeated inserts" do
+    source = """
+    defmodule UsersTest do
+      use MyApp.DataCase, async: true, parameterize: [%{login: "alice"}, %{login: "bob"}]
+      test "logs in", %{login: login}, do: insert(:user, login: login)
+    end
+    """
+
+    refute_issues(run_on([{"test/users_test.exs", source}], param_map_fields: ["login"]))
+  end
+
+  test "does not report the same literal used twice inside one ordinary module" do
     refute_issues(
       run_on_users([
         {"test/a_test.exs",

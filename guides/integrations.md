@@ -58,7 +58,7 @@ A **Policy** label marks a choice that depends on your team's conventions or inf
 | [`OnExitDb`](flaky-tests.md#keep-the-database-and-feature-flags-out-of-exit-callbacks) | Check database and flag access after test exit. Only the callback of a recognized commit wrapper is exempt. |
 | [`SeedsInAsyncTest`](flaky-tests.md#keep-full-seeds-out-of-async-tests) | Check seed scripts. Supply `seeds_module` and `seed_function` together to recognize project entry points. |
 | [`HardcodedIdInsertInAsyncTest`](flaky-tests.md#never-insert-a-fixed-id-in-an-async-test) | Detect fixed integer IDs in repo and factory inserts that can collide with generated IDs. |
-| [`CrossFileHardcodedUniqueValue`](flaky-tests.md#never-reuse-a-literal-unique-value-across-async-files) | Detect repeated IDs across async files. Map factories and unique fields to cover project constraints. |
+| [`CrossFileHardcodedUniqueValue`](flaky-tests.md#never-reuse-a-literal-unique-value-across-async-files) | Detect repeated IDs across concurrent modules and parameter sets. Map factories and unique fields to cover project constraints. |
 | [`GetOrInsertSharedReferenceRow`](flaky-tests.md#seed-shared-reference-rows-once) | **Configure** Set `catalog_schemas` to the shared reference schemas seeded before the suite. |
 | [`OrderByWithoutTieBreaker`](flaky-tests.md#break-ties-when-ordering-by-a-timestamp) | **Policy** Check timestamp ordering where equal values need a stable tie-breaker. |
 

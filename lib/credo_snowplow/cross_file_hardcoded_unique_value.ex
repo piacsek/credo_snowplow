@@ -13,21 +13,23 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
     ],
     explanations: [
       check: """
-      Each async test keeps its inserts in an open sandbox transaction. When two async test
-      files insert the same literal into a unique column, the second insert waits for the
+      Each async test keeps its inserts in an open sandbox transaction. When two concurrent
+      tests insert the same literal into a unique column, the second insert waits for the
       first test's transaction to end. A long holder test turns that wait into a 57014 query
       timeout, and two shared keys taken in opposite orders deadlock (40P01).
 
-      A literal is fine inside one file, because its tests run one after another, and in
-      sync files, because they run after the async phase. This check reports a literal for a
-      configured unique column that two or more async test files insert into the same table,
+      Async modules can run together even in one file. Multiple literal ExUnit
+      parameter sets in an async module can run the same insert concurrently.
+      Modules with the same explicit literal group run serially, as do tests
+      inside one ordinary module. The check compares configured unique columns
+      on the same table across concurrent executions. It recognizes inserts
       through any factory (`insert`, `insert_list`, `params_for` and friends), a `build` that
       reaches an insert in the same test body, a struct passed to `Repo.insert`, literal
       rows passed to `Repo.insert_all`, or a param map.
       Any UUID or integer id counts too (a negative id as well: it avoids the sequence,
-      not another file). Let the factory sequence generate the value, interpolate
-      `System.unique_integer([:positive])` or `Ecto.UUID.generate()`, or give each file its
-      own value.
+      not another test). Let the factory sequence generate the value, interpolate
+      `System.unique_integer([:positive])` or `Ecto.UUID.generate()`, or give each execution
+      its own value.
 
       The check compares files with each other, so it only sees every file on a full
       `mix credo` run. A run on a few paths can miss a collision with a file it did not read.
@@ -64,45 +66,44 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
   @impl true
   def run_on_all_source_files(exec, source_files, params) do
     config = config(params)
-    occurrences = Enum.flat_map(source_files, &file_occurrences(&1, config))
 
-    files_by_value =
-      occurrences
-      |> Enum.group_by(fn {key, _source_file, _line} -> key end, fn {_key, source_file, _line} ->
-        source_file.filename
-      end)
-      |> Map.new(fn {key, filenames} -> {key, Enum.uniq(filenames)} end)
+    occurrences =
+      source_files
+      |> Enum.flat_map(&file_occurrences(&1, config))
+      |> Enum.uniq_by(fn {key, context, _, _} -> {key, context.id} end)
+      |> Enum.group_by(&elem(&1, 0))
 
     issues =
-      occurrences
-      |> Enum.uniq_by(fn {key, source_file, _line} -> {key, source_file.filename} end)
-      |> Enum.flat_map(fn {key, source_file, line} ->
-        others = files_by_value |> Map.fetch!(key) |> List.delete(source_file.filename)
-        issues_for(key, source_file, line, others, params)
-      end)
+      for {key, sites} <- occurrences,
+          {_, context, file, line} <- sites,
+          peers = concurrent_sites(sites, context),
+          peers != [] do
+        issue(key, context, file, line, peers, params)
+      end
 
     ExecutionIssues.append(exec, issues)
-
     :ok
   end
 
-  defp issues_for(_key, _source_file, _line, [], _params) do
-    []
+  defp concurrent_sites(sites, context) do
+    for {_, peer, file, line} <- sites, AsyncTestFile.concurrent?(context, peer) do
+      if context.id == peer.id do
+        "concurrent parameter sets"
+      else
+        "#{peer.name} (#{file.filename}:#{line})"
+      end
+    end
   end
 
-  defp issues_for({owner, field, value}, source_file, line, others, params) do
-    issue_meta = IssueMeta.for(source_file, params)
-
-    [
-      format_issue(issue_meta,
-        line_no: line,
-        trigger: value,
-        message:
-          "#{field}: #{inspect(value)} for #{format_owner(owner)} is also inserted by async test files " <>
-            "#{Enum.join(Enum.sort(others), ", ")}. Concurrent tests contend on its unique index; " <>
-            "generate the value or give each file its own."
-      )
-    ]
+  defp issue({owner, field, value}, context, file, line, peers, params) do
+    format_issue(IssueMeta.for(file, params),
+      line_no: line,
+      trigger: value,
+      message:
+        "#{context.name} inserts #{field}: #{inspect(value)} for #{format_owner(owner)}. " <>
+          "This can cause unique index contention with #{Enum.join(Enum.sort(peers), ", ")}. " <>
+          "Generate a distinct value per test execution."
+    )
   end
 
   defp format_owner({:map, _}) do
@@ -124,29 +125,33 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
   end
 
   defp file_occurrences(%SourceFile{} = source_file, config) do
-    ast = SourceFile.ast(source_file)
+    for {context, body} <- AsyncTestFile.concurrent_modules(SourceFile.ast(source_file), source_file.filename),
+        {key, line} <- module_occurrences(body, config) do
+      {key, context, source_file, line}
+    end
+  end
 
-    if AsyncTestFile.async_true?(ast) do
-      attributes = module_attributes(ast)
-      inserted_builds = inserted_builds(ast)
+  defp module_occurrences(ast, config) do
+    attributes = module_attributes(ast)
+    inserted_builds = inserted_builds(ast)
 
-      ast
-      |> Macro.traverse(
-        {0, []},
-        fn node, {depth, acc} ->
+    ast
+    |> Macro.traverse(
+      {0, []},
+      fn
+        {:use, _, _}, state ->
+          {nil, state}
+
+        node, {depth, acc} ->
           call = unpipe(node)
           inserted? = depth > 0 or MapSet.member?(inserted_builds, call)
           occurrences = node_occurrences(call, inserted?, attributes, config)
           {skip_struct_fields(call), {depth + insert_depth(call), occurrences ++ acc}}
-        end,
-        fn node, {depth, acc} -> {node, {depth - insert_depth(node), acc}} end
-      )
-      |> elem(1)
-      |> elem(1)
-      |> Enum.map(fn {key, line} -> {key, source_file, line} end)
-    else
-      []
-    end
+      end,
+      fn node, {depth, acc} -> {node, {depth - insert_depth(node), acc}} end
+    )
+    |> elem(1)
+    |> elem(1)
   end
 
   defp unpipe({:|>, _, [left, {call, meta, args}]}) when is_list(args) do
