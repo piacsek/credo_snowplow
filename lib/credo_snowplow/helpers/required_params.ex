@@ -89,6 +89,8 @@ defmodule CredoSnowplow.Helpers.RequiredParams do
     Regex.match?(~r/\A[a-z_][a-zA-Z_0-9]*[?!]?\z/, Atom.to_string(name))
   end
 
+  defp valid?(:positive_integer, value), do: is_integer(value) and value > 0
+  defp valid?(:regex, value), do: is_struct(value, Regex)
   defp valid?(_type, _value), do: false
 
   defp valid_list?(_type, []), do: true
@@ -98,6 +100,8 @@ defmodule CredoSnowplow.Helpers.RequiredParams do
   defp description(:callbacks), do: "a non-empty list of callback names and arities"
   defp description(:function_list), do: "a non-empty list of function name atoms"
   defp description(:module_list), do: "a non-empty list of Elixir modules"
+  defp description(:positive_integer), do: "a positive integer"
+  defp description(:regex), do: "a regular expression"
   defp description(:module), do: "an Elixir module"
   defp description(:function), do: "a function name atom"
 end

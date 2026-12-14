@@ -3,7 +3,13 @@ defmodule CredoSnowplow.RefuteShortLiteralMatch do
     base_priority: :high,
     category: :warning,
     exit_status: 3,
-    param_defaults: [render_async_helper: nil],
+    param_defaults: [
+      max_digits: 5,
+      max_word_length: 4,
+      max_hex_length: 6,
+      max_id_length: 8,
+      render_async_helper: nil
+    ],
     explanations: [
       check: """
       A refute of a short literal against a whole rendered page or blob fails by chance.
@@ -29,7 +35,7 @@ defmodule CredoSnowplow.RefuteShortLiteralMatch do
       `render_isolated_component`, `html_response`, `response`, `inspect`,
       `Kernel.inspect`, `Jason.encode!` or `conn.resp_body`, or a variable bound from one of
       those in the same test, in a `for` generator over a list of them, or as the argument
-      of a local helper. The literal is a string or `~r` sigil of 4 or fewer base64url
+      of a local helper. By default, the literal is a string or `~r` sigil of 4 or fewer base64url
       characters (letters, digits, `_`, `-`), of 6 or fewer lowercase hex characters (UUIDs),
       or of 5 or fewer digits, with or without `\\b`, digit lookarounds or `[^0-9]`/`\\D`
       around them; module attributes holding a string are resolved. An element-scoped
@@ -38,17 +44,32 @@ defmodule CredoSnowplow.RefuteShortLiteralMatch do
       `inspect` and `Jason.encode!` output, a raw `response` or `resp_body`, an email
       `text_body` or `html_body` (also bound by `%{text_body: body} = email`) and a
       `capture_log` or `with_log` log also carry UUIDs, sequence ids, `System.unique_integer`
-      suffixes and microsecond timestamps. Against those, a literal of 8 or fewer
+      suffixes and microsecond timestamps. By default, a literal of 8 or fewer
       characters made only of digits, lowercase a-f and dashes (`"52345"`, `"481-27"`,
       `"abc"`) is reported too. Refute the full value (`"5555550100"`), a bounded regex
       (`~r/(?<![0-9a-f.])6789(?![0-9a-f.-])/`) or the decoded field instead. A privacy
       refute needs the bounded regex: a full or quoted value misses a masked leak.
 
+      Each limit is inclusive. A literal can match multiple shapes. For example,
+      a digit string on a page can also match the word or lowercase hex limit.
+
       Guide: https://hexdocs.pm/credo_snowplow/flaky-tests.html#never-refute-a-short-literal-against-a-whole-page
       """,
       params: [
+        max_digits: "Maximum digit count, excluding supported regex boundaries.",
+        max_word_length: "Maximum length of a base64url word in characters.",
+        max_hex_length: "Maximum length of a lowercase hexadecimal string in characters.",
+        max_id_length: "Maximum length of an ID fragment in characters, including dashes.",
         render_async_helper: "The name of the project helper that waits on async work and raises its failures."
       ]
+    ]
+
+  use CredoSnowplow.Helpers.RequiredParams,
+    optional: [
+      max_digits: {:positive_integer, 5},
+      max_word_length: {:positive_integer, 4},
+      max_hex_length: {:positive_integer, 6},
+      max_id_length: {:positive_integer, 8}
     ]
 
   @page_calls [
@@ -76,12 +97,13 @@ defmodule CredoSnowplow.RefuteShortLiteralMatch do
     issue_meta = IssueMeta.for(source_file, params)
     ast = SourceFile.ast(source_file)
     attributes = string_attributes(ast)
-    page_calls = @page_calls ++ List.wrap(Params.get(params, :render_async_helper, __MODULE__))
+    options = Params.get(params, __MODULE__)
+    page_calls = @page_calls ++ List.wrap(options.render_async_helper)
     scopes = scopes(ast)
     helper_params = helper_params(scopes, page_calls)
 
     scopes
-    |> Enum.flat_map(&violations(&1, attributes, helper_params, page_calls))
+    |> Enum.flat_map(&violations(&1, attributes, helper_params, page_calls, options))
     |> Enum.sort_by(fn {line, _literal} -> line end)
     |> Enum.map(fn {line, literal} -> issue(issue_meta, line, literal) end)
   end
@@ -182,13 +204,13 @@ defmodule CredoSnowplow.RefuteShortLiteralMatch do
     |> Map.new()
   end
 
-  defp violations(scope, attributes, params, page_calls) do
+  defp violations(scope, attributes, params, page_calls, options) do
     bindings = bindings(scope, seed(scope, params), page_calls)
 
     scope
     |> Macro.prewalk([], fn
       {:refute, meta, [subject | _]} = node, acc ->
-        {node, add_violation(acc, meta[:line], match_parts(subject), {bindings, page_calls}, attributes)}
+        {node, add_violation(acc, meta[:line], match_parts(subject), {bindings, page_calls, options}, attributes)}
 
       node, acc ->
         {node, acc}
@@ -200,11 +222,11 @@ defmodule CredoSnowplow.RefuteShortLiteralMatch do
     acc
   end
 
-  defp add_violation(acc, line, {haystack, needle}, {bindings, page_calls}, attributes) do
+  defp add_violation(acc, line, {haystack, needle}, {bindings, page_calls, options}, attributes) do
     kinds = haystack_kinds(haystack, bindings, page_calls)
     literal = literal(needle, attributes)
 
-    if Enum.any?(kinds, &short?(&1, literal)) do
+    if Enum.any?(kinds, &short?(&1, literal, options)) do
       [{line, literal} | acc]
     else
       acc
@@ -404,47 +426,31 @@ defmodule CredoSnowplow.RefuteShortLiteralMatch do
     nil
   end
 
-  defp short?(nil, _literal) do
-    false
+  defp short?(_kind, nil, _options), do: false
+
+  defp short?(:element, literal, options), do: short_number?(literal, options.max_digits)
+
+  defp short?(:page, literal, options) do
+    short_number?(literal, options.max_digits) or
+      (byte_size(literal) <= options.max_word_length and Regex.match?(~r/\A[A-Za-z0-9_-]+\z/, literal)) or
+      (byte_size(literal) <= options.max_hex_length and Regex.match?(~r/\A[0-9a-f]+\z/, literal))
   end
 
-  defp short?(_kind, nil) do
-    false
+  defp short?(:blob, literal, options) do
+    short?(:page, literal, options) or short?(:text, literal, options)
   end
 
-  defp short?(:element, literal) do
-    short_number?(literal)
+  defp short?(:text, literal, options) do
+    byte_size(literal) <= options.max_id_length and Regex.match?(~r/\A[0-9a-f-]+\z/, literal)
   end
 
-  defp short?(:page, literal) do
-    short_number?(literal) or short_word?(literal) or short_hex?(literal)
-  end
+  @number ~r/\A(?:\\b|\(\?<!\\d\)|\[\^0-9\]|\\D)?(\d+)(?:\\b|\(\?!\\d\)|\[\^0-9\]|\\D)?\z/
 
-  defp short?(:blob, literal) do
-    short?(:page, literal) or id_shaped?(literal)
-  end
-
-  defp short?(:text, literal) do
-    id_shaped?(literal)
-  end
-
-  defp short_number?(literal) do
-    Regex.match?(
-      ~r/\A(?:\\b|\(\?<!\\d\)|\[\^0-9\]|\\D)?\d{1,5}(?:\\b|\(\?!\\d\)|\[\^0-9\]|\\D)?\z/,
-      literal
-    )
-  end
-
-  defp short_word?(literal) do
-    Regex.match?(~r/\A[A-Za-z0-9_-]{1,4}\z/, literal)
-  end
-
-  defp short_hex?(literal) do
-    Regex.match?(~r/\A[0-9a-f]{1,6}\z/, literal)
-  end
-
-  defp id_shaped?(literal) do
-    Regex.match?(~r/\A[0-9a-f-]{1,8}\z/, literal)
+  defp short_number?(literal, max_digits) do
+    case Regex.run(@number, literal, capture: :all_but_first) do
+      [digits] -> byte_size(digits) <= max_digits
+      nil -> false
+    end
   end
 
   defp issue(issue_meta, line_no, literal) do

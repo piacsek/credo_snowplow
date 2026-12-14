@@ -13,6 +13,13 @@ All notable changes to this project are documented in this file. The format foll
 - Project modules, helper names and database uniqueness mappings now require explicit configuration.
   See [Migrating from 0.1.0](README.md#migrating-from-010) for the affected checks and examples.
 
+### Removed
+
+- **Breaking change.** Remove `ConfirmFormWithoutBarrier`, `NoMigrationTests` and
+  `SkipTagRequiresTicket` from your Credo configuration. See
+  [Retired application policies](README.md#retired-application-policies) to keep any of
+  these checks in your project.
+
 ## [0.1.0] - 2026-12-13
 
 ### Added

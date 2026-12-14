@@ -3,6 +3,31 @@ defmodule CredoSnowplow.ShortBarrierTimeoutTest do
 
   alias CredoSnowplow.ShortBarrierTimeout
 
+  test "uses the custom millisecond cutoff for attributes, literals and piped helpers" do
+    source = """
+    defmodule Example do
+      @wait 249
+      assert_receive :done, @wait
+      assert_redirect(view, "/ok", 250)
+      view |> wait_async(251)
+      view |> wait_async(249)
+    end
+    """
+
+    issues =
+      source |> to_source_file() |> run_check(ShortBarrierTimeout, min_timeout: 250, render_async_helper: :wait_async)
+
+    assert [%{line_no: 3}, %{line_no: 6}] = issues
+    assert Enum.all?(issues, &String.contains?(&1.message, "250 ms"))
+  end
+
+  test "can require more than the default minimum" do
+    "render_async(view, 1_000)"
+    |> to_source_file()
+    |> run_check(ShortBarrierTimeout, min_timeout: 2_000)
+    |> assert_issue()
+  end
+
   test "accepts barriers that use the default timeout" do
     """
     defmodule BarrierTest do

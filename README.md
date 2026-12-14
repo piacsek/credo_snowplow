@@ -194,11 +194,27 @@ omitted, even when the project uses the same names as the examples.
  ]},
 ```
 
+### Retired application policies
+
+Remove these entries from `.credo.exs`, including entries set to `false`. No replacement
+check is required.
+
+- `ConfirmFormWithoutBarrier` assumed a particular confirmation dialog. For actions that
+  queue work, wait for an observable result before asserting on side effects.
+- `NoMigrationTests` prohibited all migration tests. Use an isolated database for tests
+  that change the schema. `DdlInAsyncTest` still flags table-locking SQL in async tests.
+- `SkipTagRequiresTicket` enforced a quarantine tag and ticket format. Choose how your
+  project tracks and revisits skipped tests.
+
+To retain any of these policies, adapt the check from the version you use before upgrading.
+Move it under your own namespace in `checks/`, include any helper code it needs, and keep
+its tests in your project. Add `requires: ["./checks/**/*.ex"]` alongside `checks:` in the
+Credo config and replace the old entry with your module and its options.
+
 ### Options and defaults
 
 | Check (under `CredoSnowplow`) | Options and defaults |
 | --- | --- |
-| `ConfirmFormWithoutBarrier` | `confirm_selector: "#confirm-dialog-form"`, `redirect_helper: :await_redirect`, `patch_helper: :await_patch`, `render_async_helper: nil` |
 | `ConstantAdvisoryLock`, `DdlInAsyncTest` | `repo_modules: [Repo]` |
 | `CrossFileHardcodedUniqueValue` | `owner_tables: %{}`, `unique_fields: %{}`, `param_map_fields: []`, `string_id_owners: []`, `scoped_unique_fields: %{}` |
 | `DirectWallClockRead` | `clock_module: nil` |
@@ -210,7 +226,6 @@ omitted, even when the project uses the same names as the examples.
 | `MixedFrozenAndWallClock` | `clock_module: nil`, `clock_mock: nil`, `clock_callbacks: []`, `freeze_helper: nil`, `freeze_helper_module: nil` |
 | `NoBareTaskInLiveView` | `render_async_helper: nil`, `task_helpers: []` |
 | `NoBareTaskStart` | `task_helper_module: nil`, `task_helper: nil` |
-| `NoMigrationTests` | `repo_modules: [Repo]`, `migration_paths: ["repo/migrations"]` |
 | `NoRawUnboxedRun`, `SandboxModeInAsyncTest` | `commit_helper_module: nil`, `commit_helpers: []` |
 | `ObanUniqueConflictWithoutPinnedTime` | `clock_mock: nil` |
 | `OnExitDb` | `repo_modules: [Repo]`, `flag_module: FunWithFlags`, `db_aliases: [:SQL]`, `db_imports: [:insert, :insert!, :insert_list, :insert_pair]`, `commit_helper_module: nil`, `commit_helpers: []` |
@@ -218,12 +233,39 @@ omitted, even when the project uses the same names as the examples.
 | `PassthroughClockStub` | `clock_mock: nil`, `clock_callbacks: []`, `clock_real: nil`, `freeze_helper: nil` |
 | `RefuteShortLiteralMatch`, `ShortBarrierTimeout`, `UncheckedRenderAsync` | `render_async_helper: nil` |
 | `SeedsInAsyncTest` | `seeds_module: nil`, `seed_function: nil` |
-| `SkipTagRequiresTicket` | `ticket_pattern: "[A-Z][A-Z0-9]+-\\d+"`, `ticket_example: "TICKET-123"`, `quarantine_tag: :quarantine` |
 
-The checks that look for the repo (`DdlInAsyncTest`, `ConstantAdvisoryLock`, `NoMigrationTests`, `OnExitDb`)
+The checks that look for the repo (`DdlInAsyncTest`, `ConstantAdvisoryLock`, `OnExitDb`)
 match any module whose last segment is `Repo` by default, such as `MyApp.Repo`, but not `MyApp.ReadRepo`.
 Setting `repo_modules:` replaces that default, so a project with a second repo lists both, for example
 `repo_modules: [Repo, MyApp.ReadRepo]`, on each of them.
+
+### Thresholds and field names
+
+Set these options alongside `files:` in the corresponding check. All limits are positive
+integers. `ShortBarrierTimeout` reports explicit waits below the minimum, in milliseconds.
+`RefuteShortLiteralMatch` reports matches up to and including each character limit.
+
+| Check | Option | Default |
+| --- | --- | --- |
+| `ShortBarrierTimeout` | `min_timeout` | `1_000` ms |
+| `RefuteShortLiteralMatch` | `max_digits` | `5` digits, excluding regex boundaries |
+| `RefuteShortLiteralMatch` | `max_word_length` | `4` base64url characters |
+| `RefuteShortLiteralMatch` | `max_hex_length` | `6` lowercase hex characters |
+| `RefuteShortLiteralMatch` | `max_id_length` | `8` lowercase hex characters or dashes |
+| `OrderByWithoutTieBreaker` | `date_field_pattern` | `~r/(_at\|_on\|date\|month)$/` |
+| `StructTermSort` | `date_field_pattern` | `~r/(^date$\|^date_\|_at$\|_on$\|_date$\|_time$)/` |
+
+A literal can match several patterns. For example, lowering `max_digits` alone can still
+leave `"1234"` flagged on a rendered page because it also matches the word and hex patterns.
+
+Each `date_field_pattern` is an Elixir regex that replaces the corresponding default. For
+example, to add `deadline` while retaining the existing ordering rules, use the entry below.
+`StructTermSort` still recognizes explicit date transformations such as `DateTime.to_date/1`.
+
+```elixir
+{CredoSnowplow.OrderByWithoutTieBreaker,
+ [files: %{included: ["lib/"]}, date_field_pattern: ~r/(_at|_on|date|month|^deadline)$/]},
+```
 
 The project lists each check's params and defaults with:
 
