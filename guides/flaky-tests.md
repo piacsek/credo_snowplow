@@ -988,13 +988,15 @@ assert {:error, :invalid} = Orders.place(cart, strict_mode: true)
 
 ### Restore every environment write after the test
 
-**Symptom.** A test fails only when it runs after a specific file in seed order.
+**Symptom.** A test fails only when it runs after a specific test in seed order.
 
-**Cause.** A test file sets application or system env and never puts it back.
+**Cause.** A test changes application or system env and leaves the new value behind.
 
-**Rule.** A test file that writes application or system env restores the previous value in
-`on_exit`, deleting the key when it was unset. This holds in async files too, where the write is
-also against the rule above. Check: `CredoSnowplow.EnvWriteWithoutRestore`.
+**Rule.** Restore the previous value in the same test or its per-test `setup`, deleting the key
+when it was unset. Use unnamed `on_exit/1` callbacks or distinct IDs for separate cleanups.
+A second `on_exit/2` registration with the same ID replaces the first one. Cleanup in another
+test or in `setup_all` cannot isolate individual tests. Async writes also violate the rule above.
+Check: `CredoSnowplow.EnvWriteWithoutRestore`.
 
 Bad:
 

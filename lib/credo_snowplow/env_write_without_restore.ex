@@ -11,7 +11,9 @@ defmodule CredoSnowplow.EnvWriteWithoutRestore do
       previous value and restore it in `on_exit`, or in the `after` of a `try`. A restore written after
       the assertions does not run when an assertion fails, so one failure turns into many.
 
-      This check looks at each env write. A write passes when an `on_exit` or an `after` in the file
+      Each test is checked with its applicable setup callbacks. For direct, unconditional
+      `on_exit/2` registrations with the same literal ID, only the last callback runs.
+      A write passes when an `on_exit` or an `after`
       writes the same app and key (or the same System variable) back, directly or through a `def` or
       `defp` of the file that it calls or captures (`&restore/0`), including helpers those call in turn.
       A call to such a helper from anywhere else is a write of the keys it is called with. Piped
@@ -23,7 +25,7 @@ defmodule CredoSnowplow.EnvWriteWithoutRestore do
       function that restores them and the literal keys a local restore function is called with. A
       write inside an `on_exit` or `after`
       counts as a restore.
-      A file that references a module listed in `restoring_helpers:` counts as restoring, for helpers
+      A test or setup that references a module listed in `restoring_helpers:` counts as restoring, for helpers
       that register their own `on_exit`.
 
       Guide: https://hexdocs.pm/credo_snowplow/flaky-tests.html#restore-every-environment-write-after-the-test
@@ -33,6 +35,7 @@ defmodule CredoSnowplow.EnvWriteWithoutRestore do
       ]
     ]
 
+  alias CredoSnowplow.Helpers.EnvScopes
   alias CredoSnowplow.Helpers.ModuleRef
 
   @env_writes %{
@@ -47,11 +50,63 @@ defmodule CredoSnowplow.EnvWriteWithoutRestore do
     ast = unpipe(SourceFile.ast(source_file))
     helpers = Params.get(params, :restoring_helpers, __MODULE__)
 
-    if references_helper?(ast, helpers) do
+    ast
+    |> EnvScopes.modules()
+    |> Enum.flat_map(&module_findings(&1, helpers))
+    |> Enum.sort()
+    |> Enum.uniq_by(&elem(&1, 0))
+    |> Enum.map(fn {line, overwritten?} -> issue(issue_meta, line, overwritten?) end)
+  end
+
+  defp module_findings(body, helpers) do
+    clauses = fn_clauses(body)
+    scope = %{attributes: attributes(body), aliases: ModuleRef.aliases(body), helpers: helpers}
+
+    {findings, remaining} =
+      body
+      |> EnvScopes.executions(clauses)
+      |> Enum.map_reduce(clauses, fn units, remaining ->
+        # Named setup callbacks are already inlined in the execution.
+        setups = for {kind, _, [head | _]} <- units, kind in [:def, :defp], do: fun_name(head)
+        defs = reachable(units, Map.drop(clauses, setups), %{})
+        {findings(units, defs, scope), Map.drop(remaining, setups ++ Map.keys(defs))}
+      end)
+
+    # Still check standalone helper definitions in support modules.
+    List.flatten(findings) ++ findings([], remaining, scope)
+  end
+
+  defp reachable(_nodes, clauses, found) when map_size(clauses) == 0, do: found
+
+  defp reachable(nodes, clauses, found) do
+    names = nodes |> local_calls({MapSet.new(), nil}) |> Map.keys()
+    {called, remaining} = Map.split(clauses, names)
+
+    if map_size(called) == 0 do
+      found
+    else
+      reachable(Map.values(called), remaining, Map.merge(called, found))
+    end
+  end
+
+  defp findings(units, clauses, scope) do
+    kept = EnvScopes.surviving_callbacks(units)
+
+    if kept == units do
+      Enum.map(unguarded_lines(units, clauses, scope), &{&1, false})
+    else
+      before = unguarded_lines(units, clauses, scope)
+      kept |> unguarded_lines(reachable(kept, clauses, %{}), scope) |> Enum.map(&{&1, &1 not in before})
+    end
+  end
+
+  defp unguarded_lines(units, clauses, scope) do
+    ast = units ++ Map.values(clauses)
+
+    if references_helper?(ast, scope.helpers, scope.aliases) do
       []
     else
-      scope = %{attributes: attributes(ast), call_literals: call_literals(ast)}
-      clauses = fn_clauses(ast)
+      scope = Map.put(scope, :call_literals, call_literals(ast))
 
       ctx = %{
         restore_fns: restore_fns(ast, scope, clauses),
@@ -66,18 +121,13 @@ defmodule CredoSnowplow.EnvWriteWithoutRestore do
 
       {restored, unguarded} = walk(ast, ctx, {[], []})
 
-      unguarded
-      |> Enum.reverse()
-      |> Enum.reject(fn {_line, target, unit} -> restored?(target, unit, restored) end)
-      |> Enum.map(fn {line, _target, _unit} -> line end)
-      |> Enum.uniq()
-      |> Enum.map(&issue(issue_meta, &1))
+      for {line, target, unit} <- unguarded, not restored?(target, unit, restored), do: line
     end
   end
 
-  defp references_helper?(ast, helpers) do
-    aliases = ModuleRef.aliases(ast)
+  defp references_helper?(_ast, [], _aliases), do: false
 
+  defp references_helper?(ast, helpers, aliases) do
     {_ast, found?} =
       Macro.prewalk(ast, false, fn
         {:__aliases__, _, _parts} = node, acc ->
@@ -751,7 +801,15 @@ defmodule CredoSnowplow.EnvWriteWithoutRestore do
     Macro.prewalk(ast, &Macro.update_meta(&1, fn _meta -> [] end))
   end
 
-  defp issue(issue_meta, line_no) do
+  defp issue(issue_meta, line_no, true) do
+    format_issue(issue_meta,
+      line_no: line_no,
+      message:
+        "A later on_exit replaces the cleanup for this environment write. Use distinct callback IDs or unnamed on_exit/1 callbacks."
+    )
+  end
+
+  defp issue(issue_meta, line_no, false) do
     format_issue(issue_meta,
       line_no: line_no,
       message:

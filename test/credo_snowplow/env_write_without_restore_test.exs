@@ -1032,4 +1032,179 @@ defmodule CredoSnowplow.EnvWriteWithoutRestoreTest do
 
     assert issue.line_no == 8
   end
+
+  describe "cleanup scope" do
+    test "restores in a sibling test do not cover Application or System writes" do
+      source = """
+      defmodule EnvTest do
+        test "cleans up" do
+          Application.put_env(:app, :mode, :offline)
+          on_exit(fn -> Application.delete_env(:app, :mode) end)
+
+          try do
+            System.put_env("MODE", "offline")
+          after
+            System.delete_env("MODE")
+          end
+        end
+
+        test "leaks" do
+          Application.put_env(:app, :mode, :online)
+          System.put_env("MODE", "online")
+        end
+      end
+      """
+
+      assert [%{line_no: 14}, %{line_no: 15}] = source |> to_source_file() |> run_check(EnvWriteWithoutRestore)
+    end
+
+    test "module and describe setups apply only to their own tests" do
+      source = """
+      defmodule EnvTest do
+        setup do
+          on_exit(fn -> System.delete_env("SHARED") end)
+        end
+        describe "one" do
+          setup do
+            on_exit(fn -> System.delete_env("LOCAL") end)
+          end
+          test "covered" do
+            System.put_env("SHARED", "1")
+            System.put_env("LOCAL", "1")
+          end
+        end
+        describe "two" do
+          test "partially covered" do
+            System.put_env("SHARED", "2")
+            System.put_env("LOCAL", "2")
+          end
+        end
+      end
+
+      defmodule OtherTest do
+        test "leaks" do
+          System.put_env("SHARED", "3")
+        end
+      end
+      """
+
+      assert [%{line_no: 17}, %{line_no: 24}] = source |> to_source_file() |> run_check(EnvWriteWithoutRestore)
+    end
+
+    test "setup_all cleanup cannot isolate a change between individual tests" do
+      source = """
+      setup_all do
+        System.put_env("A", "1")
+        on_exit(fn -> System.delete_env("A") end)
+      end
+      test "leaks" do
+        System.put_env("A", "2")
+      end
+      """
+
+      assert [%{line_no: 6}] = source |> to_source_file() |> run_check(EnvWriteWithoutRestore)
+    end
+
+    test "a local setup callback only restores the describe that uses it" do
+      source = """
+      defmodule EnvTest do
+        describe "one" do
+          setup :restore_mode
+          test "covered", do: Application.put_env(:app, :mode, 1)
+        end
+        test "leaks", do: Application.put_env(:app, :mode, 2)
+        defp restore_mode(_) do
+          on_exit(fn -> Application.delete_env(:app, :mode) end)
+        end
+      end
+      """
+
+      assert [%{line_no: 6}] = source |> to_source_file() |> run_check(EnvWriteWithoutRestore)
+    end
+  end
+
+  describe "named cleanup" do
+    test "reports only the write whose cleanup is overwritten" do
+      source = """
+      test "two settings" do
+        Application.put_env(:app, :language, :en)
+        on_exit(:restore, fn -> Application.delete_env(:app, :language) end)
+        Application.put_env(:app, :currency, :usd)
+        ExUnit.Callbacks.on_exit(:restore, fn -> Application.delete_env(:app, :currency) end)
+      end
+      """
+
+      assert [%{line_no: 2, message: message}] = source |> to_source_file() |> run_check(EnvWriteWithoutRestore)
+      assert message =~ "distinct"
+      assert message =~ "on_exit/1"
+    end
+
+    test "reports a setup restore displaced in one test, including a captured helper" do
+      source = """
+      defmodule EnvTest do
+        setup do
+          on_exit(:cleanup, &restore/0)
+        end
+        defp restore, do: System.delete_env("A")
+        test "safe", do: System.put_env("A", "a")
+        test "overrides" do
+          System.put_env("A", "b")
+          on_exit(:cleanup, fn -> :ok end)
+        end
+      end
+      """
+
+      assert [%{line_no: 8}] = source |> to_source_file() |> run_check(EnvWriteWithoutRestore)
+    end
+
+    test "allows replacement when a surviving callback restores each key" do
+      """
+      test "replaces both" do
+        System.put_env(%{"A" => "1", "B" => "2"})
+        on_exit(:restore, fn -> System.delete_env("A") end)
+        on_exit(:restore, fn ->
+          System.delete_env("A")
+          System.delete_env("B")
+        end)
+      end
+
+      test "another restore survives" do
+        System.put_env("A", "3")
+        on_exit(:restore, fn -> System.delete_env("A") end)
+        on_exit(:restore, fn -> :ok end)
+        on_exit(fn -> System.delete_env("A") end)
+      end
+      """
+      |> to_source_file()
+      |> run_check(EnvWriteWithoutRestore)
+      |> refute_issues()
+    end
+
+    test "allows reuse in different tests and mutually exclusive branches" do
+      """
+      test "branches" do
+        if enabled?() do
+          System.put_env("A", "1")
+          on_exit(:restore, fn -> System.delete_env("A") end)
+        else
+          System.put_env("B", "2")
+          on_exit(:restore, fn -> System.delete_env("B") end)
+        end
+      end
+
+      test "one" do
+        System.put_env("C", "3")
+        on_exit(:restore, fn -> System.delete_env("C") end)
+      end
+
+      test "two" do
+        System.put_env("D", "4")
+        on_exit(:restore, fn -> System.delete_env("D") end)
+      end
+      """
+      |> to_source_file()
+      |> run_check(EnvWriteWithoutRestore)
+      |> refute_issues()
+    end
+  end
 end
