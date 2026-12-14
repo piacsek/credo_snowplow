@@ -19,6 +19,7 @@ defmodule CredoSnowplow.ProjectDefaultsTest do
     render_async_helper: nil,
     seed_function: nil,
     seeds_module: nil,
+    sequence_fields: %{},
     task_helper: nil,
     task_helper_module: nil,
     task_helpers: [],
