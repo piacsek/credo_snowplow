@@ -9,9 +9,10 @@ defmodule CredoSnowplow.UncheckedRenderAsync do
       Wait on async LiveView work with a checked project helper (for example
       `render_async!/2`), not with a plain `render_async/2`.
 
-      The checked helper is not part of `Phoenix.LiveViewTest`: it is a project
-      helper that waits longer than `render_async/2` and raises when the async
-      work crashed.
+      A checked helper waits for completion and raises when async work crashes.
+      To identify an imported wrapper that shares the name `render_async`, set
+      `render_async_helper: {Acme.Live, :render_async}`. Bare Phoenix calls still
+      get checked outside that import.
 
       Plain `render_async/2` has two problems:
 
@@ -38,9 +39,12 @@ defmodule CredoSnowplow.UncheckedRenderAsync do
       Guide: https://hexdocs.pm/credo_snowplow/flaky-tests.html#wait-for-async-work-through-one-checked-helper
       """,
       params: [
-        render_async_helper: "The name of the project helper that waits on async work and raises its failures."
+        render_async_helper: "Checked wait helper, as a function name or {Module, :function}."
       ]
     ]
+
+  alias CredoSnowplow.Helpers.ModuleRef
+  alias CredoSnowplow.Helpers.ScopedCalls
 
   @unchecked_call :render_async
 
@@ -50,9 +54,16 @@ defmodule CredoSnowplow.UncheckedRenderAsync do
 
     source_file
     |> SourceFile.ast()
+    |> resolve_helper(checked_call)
     |> unchecked_call_lines()
     |> Enum.map(&issue(issue_meta, &1, checked_call))
   end
+
+  defp resolve_helper(ast, {module, @unchecked_call}) do
+    ScopedCalls.resolve(ast, [{ModuleRef.segments(module), @unchecked_call}])
+  end
+
+  defp resolve_helper(ast, _helper), do: ast
 
   defp unchecked_call_lines(ast) do
     ast
@@ -104,7 +115,7 @@ defmodule CredoSnowplow.UncheckedRenderAsync do
   defp issue(issue_meta, line_no, checked_call) do
     advice =
       if checked_call do
-        "Use `#{checked_call}` to check the result."
+        "Use `#{ScopedCalls.helper_name(checked_call)}` to check the result."
       else
         "Check the result for failures after waiting."
       end

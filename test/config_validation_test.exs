@@ -2,7 +2,7 @@ defmodule CredoSnowplow.ConfigValidationTest do
   use ExUnit.Case, async: true
 
   alias CredoSnowplow.DirectWallClockRead
-  alias CredoSnowplow.GetOrInsertCatalogRow
+  alias CredoSnowplow.GetOrInsertSharedReferenceRow
   alias CredoSnowplow.MixedFrozenAndWallClock
   alias CredoSnowplow.NoRawUnboxedRun
   alias CredoSnowplow.PartialClockStub
@@ -15,7 +15,7 @@ defmodule CredoSnowplow.ConfigValidationTest do
   test "fails before scanning and reports all missing arguments once, even without matching files", %{tmp_dir: dir} do
     {output, status} =
       credo(dir, [
-        {GetOrInsertCatalogRow, [files: %{included: ["unmatched/"]}]},
+        {GetOrInsertSharedReferenceRow, [files: %{included: ["unmatched/"]}]},
         {PartialClockStub, [clock_callbacks: [instant: 0]]},
         {MixedFrozenAndWallClock, []},
         {PassthroughClockStub, [clock_mock: "Acme.Clock.Mock"]}
@@ -27,7 +27,7 @@ defmodule CredoSnowplow.ConfigValidationTest do
     assert output =~ "freeze_helper: :freeze_clock!"
 
     for check <- [
-          GetOrInsertCatalogRow,
+          GetOrInsertSharedReferenceRow,
           PartialClockStub,
           MixedFrozenAndWallClock,
           PassthroughClockStub
@@ -43,7 +43,7 @@ defmodule CredoSnowplow.ConfigValidationTest do
     for schemas <- [[], Acme.Role, [Acme.Role, nil], [:role], [:"Elixir.Bad."]] do
       {output, status} =
         credo(dir, [
-          {GetOrInsertCatalogRow, [catalog_schemas: schemas]},
+          {GetOrInsertSharedReferenceRow, [catalog_schemas: schemas]},
           {PartialClockStub, [clock_mock: :mock]},
           {MixedFrozenAndWallClock, [freeze_helper: Acme.Clock]}
         ])
@@ -125,7 +125,7 @@ defmodule CredoSnowplow.ConfigValidationTest do
   test "allows unloaded modules and omitted optional settings, and skips disabled checks", %{tmp_dir: dir} do
     {output, status} =
       credo(dir, [
-        {GetOrInsertCatalogRow, [catalog_schemas: [Acme.Role]]},
+        {GetOrInsertSharedReferenceRow, [catalog_schemas: [Acme.Role]]},
         {PartialClockStub, [clock_mock: Acme.TestOnly.Mock, clock_callbacks: [utc_now: 0]]},
         {PassthroughClockStub, false},
         {NoRawUnboxedRun, [commit_helper_module: Acme.DB, commit_helpers: [:save!]]},

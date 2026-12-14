@@ -99,19 +99,19 @@ without loading the module, so mocks defined only in test support are allowed.
 
 | Check | Required setting |
 | --- | --- |
-| `GetOrInsertCatalogRow` | `catalog_schemas` must be a non-empty list of schema modules. |
+| `GetOrInsertSharedReferenceRow` | `catalog_schemas` must be a non-empty list of schema modules. |
 | `MixedFrozenAndWallClock` | Supply `clock_mock`, `freeze_helper` or both. |
 | `PartialClockStub` | Supply `clock_mock` and a non-empty `clock_callbacks` list of names and arities. |
 | `PassthroughClockStub` | Supply `clock_mock`. |
 
 ```elixir
-{CredoSnowplow.GetOrInsertCatalogRow, [files: %{included: ["test/**/*.exs"]}, catalog_schemas: [Acme.Role]]},
+{CredoSnowplow.GetOrInsertSharedReferenceRow, [files: %{included: ["test/**/*.exs"]}, catalog_schemas: [Acme.Role]]},
 {CredoSnowplow.MixedFrozenAndWallClock, [files: %{included: ["test/**/*.exs"]}, freeze_helper: :freeze_clock!]},
 {CredoSnowplow.PassthroughClockStub, [files: %{included: ["test/**/*.exs"]}, clock_mock: Acme.Clock.Mock]},
 ```
 
 Some optional settings extend detection. For `SeedsInAsyncTest`, supply both `seeds_module`
-and `seed_function` or omit both. For `NoRawUnboxedRun` and `SandboxModeInAsyncTest`, supply
+and `seed_function` or omit both. For `NoRawUnboxedRun`, `OnExitDb` and `SandboxModeInAsyncTest`, supply
 `commit_helper_module` and a non-empty `commit_helpers` list together or omit both. Generic
 detection still runs without these pairs. Settings that only customize advice, such as
 `clock_module` in `DirectWallClockRead`, are optional.
@@ -172,15 +172,21 @@ Project-specific modules and helper names are now opt-in. Review any settings yo
 omitted, even when the project uses the same names as the examples.
 
 - Replace the old [clock checks](#clock-checks) using the table above. Set `catalog_schemas`
-  on `GetOrInsertCatalogRow` to the schemas shared across tests. Disable checks that do not apply.
+  on `GetOrInsertSharedReferenceRow` to the schemas shared across tests. Disable checks that do not apply.
 - For `SeedsInAsyncTest`, set both `seeds_module: Acme.Seeds` and `seed_function: :seed!` to
   check project seed calls. Seed scripts under `priv/repo*/` are checked without these options.
-- For `NoRawUnboxedRun` and `SandboxModeInAsyncTest`, configure both
-  `commit_helper_module: Acme.DbHelpers` and `commit_helpers: [:committed]` to check project
-  wrappers. Standard sandbox calls are still checked without a wrapper. In `OnExitDb`, either
-  option independently exempts callbacks referencing that module or calling a listed function.
-- Set custom task and render helpers explicitly, such as `task_helpers: [:start_background]`
-  and `render_async_helper: :render_async!`, on the relevant checks.
+- `SandboxModeInAsyncTest` checks shared mode and unboxed execution by default. Set
+  `check_checkout: true` to keep enforcing a ban on direct checkout when the case template
+  already manages sandbox ownership.
+- For `NoRawUnboxedRun`, `SandboxModeInAsyncTest` and `OnExitDb`, configure both
+  `commit_helper_module: Acme.DbHelpers` and `commit_helpers: [:committed]` to recognize project
+  wrappers. If `OnExitDb` previously set only one, add the other or remove both. Only work
+  inside the callback passed to the matching wrapper or `Sandbox.unboxed_run` is exempt.
+  Other database calls in the same `on_exit` still count.
+- On `NoBareTaskInLiveView`, prefer `task_helpers: [{Acme.Jobs, :start_background}]` for a
+  specific module. An atom such as `:start_background` still matches any remote module.
+  Both this check and `UncheckedRenderAsync` accept `render_async_helper: :render_async!`
+  or a qualified helper such as `render_async_helper: {Acme.Live, :wait!}`.
 - `CrossFileHardcodedUniqueValue` still checks repeated integer and UUID IDs. Configure
   additional unique columns from the project's actual constraints. For example, if two
   factories write to the same table with a unique email column, use the following entry.
@@ -211,6 +217,21 @@ Move it under your own namespace in `checks/`, include any helper code it needs,
 its tests in your project. Add `requires: ["./checks/**/*.ex"]` alongside `checks:` in the
 Credo config and replace the old entry with your module and its options.
 
+### Migrating the shared reference row check
+
+Replace `CredoSnowplow.GetOrInsertCatalogRow` with `CredoSnowplow.GetOrInsertSharedReferenceRow`
+in `.credo.exs`. Keep your file scope and the `catalog_schemas` option. If you relied on the
+old defaults, list your actual shared schemas or leave this check disabled. For example,
+a project that seeds roles and plans once per suite can use this entry.
+
+```elixir
+{CredoSnowplow.GetOrInsertSharedReferenceRow,
+ [
+   files: %{included: ["test/**/*.exs"]},
+   catalog_schemas: [Acme.Accounts.Role, Acme.Billing.Plan]
+ ]},
+```
+
 ### Options and defaults
 
 | Check (under `CredoSnowplow`) | Options and defaults |
@@ -220,18 +241,19 @@ Credo config and replace the old entry with your module and its options.
 | `DirectWallClockRead` | `clock_module: nil` |
 | `EnvWriteWithoutRestore` | `restoring_helpers: []` |
 | `FunWithFlagsWriteWithAsync` | `flag_module: FunWithFlags` |
-| `GetOrInsertCatalogRow` | `catalog_schemas: []` |
+| `GetOrInsertSharedReferenceRow` | `catalog_schemas: []` |
 | `GlobalStateWithAsync` | `sync_only: []` |
 | `MixShellOutsideHelper` | `mix_shell_helper_module: nil` |
 | `MixedFrozenAndWallClock` | `clock_module: nil`, `clock_mock: nil`, `clock_callbacks: []`, `freeze_helper: nil`, `freeze_helper_module: nil` |
 | `NoBareTaskInLiveView` | `render_async_helper: nil`, `task_helpers: []` |
 | `NoBareTaskStart` | `task_helper_module: nil`, `task_helper: nil` |
-| `NoRawUnboxedRun`, `SandboxModeInAsyncTest` | `commit_helper_module: nil`, `commit_helpers: []` |
+| `NoRawUnboxedRun` | `commit_helper_module: nil`, `commit_helpers: []` |
 | `ObanUniqueConflictWithoutPinnedTime` | `clock_mock: nil` |
 | `OnExitDb` | `repo_modules: [Repo]`, `flag_module: FunWithFlags`, `db_aliases: [:SQL]`, `db_imports: [:insert, :insert!, :insert_list, :insert_pair]`, `commit_helper_module: nil`, `commit_helpers: []` |
 | `PartialClockStub` | `clock_mock: nil`, `clock_callbacks: []` |
 | `PassthroughClockStub` | `clock_mock: nil`, `clock_callbacks: []`, `clock_real: nil`, `freeze_helper: nil` |
 | `RefuteShortLiteralMatch`, `ShortBarrierTimeout`, `UncheckedRenderAsync` | `render_async_helper: nil` |
+| `SandboxModeInAsyncTest` | `check_checkout: false`, `commit_helper_module: nil`, `commit_helpers: []` |
 | `SeedsInAsyncTest` | `seeds_module: nil`, `seed_function: nil` |
 
 The checks that look for the repo (`DdlInAsyncTest`, `ConstantAdvisoryLock`, `OnExitDb`)

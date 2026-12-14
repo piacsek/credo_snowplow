@@ -352,7 +352,7 @@ defmodule CredoSnowplow.OnExitDbTest do
     end
     """
     |> to_source_file()
-    |> run_check(OnExitDb, commit_helpers: [:committed])
+    |> run_check(OnExitDb, commit_helper_module: MyApp.CommitHelpers, commit_helpers: [:committed])
     |> refute_issues()
   end
 
@@ -369,7 +369,7 @@ defmodule CredoSnowplow.OnExitDbTest do
     end
     """
     |> to_source_file()
-    |> run_check(OnExitDb, commit_helper_module: MyApp.CommitHelpers)
+    |> run_check(OnExitDb, commit_helper_module: MyApp.CommitHelpers, commit_helpers: [:committed])
     |> refute_issues()
   end
 
@@ -520,7 +520,7 @@ defmodule CredoSnowplow.OnExitDbTest do
       end
       """
       |> to_source_file()
-      |> run_check(OnExitDb, commit_helper_module: Acme.TxHelpers)
+      |> run_check(OnExitDb, commit_helper_module: Acme.TxHelpers, commit_helpers: [:run])
       |> refute_issues()
     end
 
@@ -538,7 +538,7 @@ defmodule CredoSnowplow.OnExitDbTest do
                end
                """
                |> to_source_file()
-               |> run_check(OnExitDb, commit_helper_module: Acme.TxHelpers)
+               |> run_check(OnExitDb, commit_helper_module: Acme.TxHelpers, commit_helpers: [:run])
 
       assert issue.line_no == 6
     end
@@ -550,13 +550,13 @@ defmodule CredoSnowplow.OnExitDbTest do
 
         setup do
           on_exit(fn ->
-            outside_sandbox(fn -> MyApp.Repo.delete_all(Thing) end)
+            Acme.TxHelpers.outside_sandbox(fn -> MyApp.Repo.delete_all(Thing) end)
           end)
         end
       end
       """
       |> to_source_file()
-      |> run_check(OnExitDb, commit_helpers: [:outside_sandbox])
+      |> run_check(OnExitDb, commit_helper_module: Acme.TxHelpers, commit_helpers: [:outside_sandbox])
       |> refute_issues()
     end
 
@@ -573,7 +573,7 @@ defmodule CredoSnowplow.OnExitDbTest do
       end
       """
       |> to_source_file()
-      |> run_check(OnExitDb, commit_helpers: [:outside_sandbox])
+      |> run_check(OnExitDb, commit_helper_module: Acme.TxHelpers, commit_helpers: [:outside_sandbox])
       |> refute_issues()
     end
 
@@ -584,13 +584,13 @@ defmodule CredoSnowplow.OnExitDbTest do
 
         setup do
           on_exit(fn ->
-            blocked_writer(fn -> MyApp.Repo.delete_all(Thing) end)
+            Acme.TxHelpers.blocked_writer(fn -> MyApp.Repo.delete_all(Thing) end)
           end)
         end
       end
       """
       |> to_source_file()
-      |> run_check(OnExitDb, commit_helpers: [:committed, :blocked_writer])
+      |> run_check(OnExitDb, commit_helper_module: Acme.TxHelpers, commit_helpers: [:committed, :blocked_writer])
       |> refute_issues()
     end
 
@@ -608,7 +608,7 @@ defmodule CredoSnowplow.OnExitDbTest do
                end
                """
                |> to_source_file()
-               |> run_check(OnExitDb, commit_helpers: [:outside_sandbox])
+               |> run_check(OnExitDb, commit_helper_module: Acme.TxHelpers, commit_helpers: [:outside_sandbox])
 
       assert issue.line_no == 6
     end
@@ -666,5 +666,67 @@ defmodule CredoSnowplow.OnExitDbTest do
              |> run_check(OnExitDb)
 
     assert issue.line_no == 5
+  end
+
+  test "validates both halves of an optional wrapper declaration" do
+    alias CredoSnowplow.Helpers.RequiredParams
+
+    assert [] == RequiredParams.errors({OnExitDb, []})
+    assert [_] = RequiredParams.errors({OnExitDb, [commit_helpers: [:commit]]})
+    assert [_] = RequiredParams.errors({OnExitDb, [commit_helper_module: Acme.DB]})
+  end
+
+  test "exempts the configured callback alone, including under alias or import" do
+    issues =
+      """
+      alias Acme.Race, as: Tx
+      import Acme.Race, only: [commit: 1]
+      on_exit(fn ->
+        Tx.commit(fn -> Repo.delete!(a) end)
+        Repo.delete!(b)
+        commit(fn -> Repo.delete!(c) end)
+        Other.Race.commit(fn -> Repo.delete!(d) end)
+        Tx.read(fn -> Repo.delete!(e) end)
+        Tx.commit(Repo.get!(User, 1), fn -> Repo.delete!(f) end)
+        Tx.commit(Repo.delete!(g))
+      end)
+      """
+      |> to_source_file()
+      |> run_check(OnExitDb, commit_helper_module: Acme.Race, commit_helpers: [:commit])
+
+    assert Enum.map(issues, & &1.line_no) == [5, 7, 8, 9, 10]
+  end
+
+  test "a sandbox call only exempts its own committed work" do
+    issues =
+      """
+      alias Ecto.Adapters.SQL.Sandbox, as: Box
+      on_exit(fn ->
+        Box.unboxed_run(Repo, fn -> Repo.delete!(a) end)
+        Repo.delete!(b)
+        Other.Sandbox.unboxed_run(Repo, fn -> Repo.delete!(c) end)
+        unboxed_run(fn -> Repo.delete!(d) end)
+      end)
+      """
+      |> to_source_file()
+      |> run_check(OnExitDb)
+
+    assert Enum.map(issues, & &1.line_no) == [4, 5, 6]
+  end
+
+  test "handles a piped repo, eagerly evaluated arguments and captured cleanup" do
+    issues =
+      """
+      on_exit(fn ->
+        Repo |> Sandbox.unboxed_run(fn -> Repo.delete!(a) end)
+        Sandbox.unboxed_run(Repo.get!(Config, id), fn -> Repo.delete!(b) end)
+        Acme.Tx.commit(&Repo.delete_all/1)
+        Repo.delete_all(Thing)
+      end)
+      """
+      |> to_source_file()
+      |> run_check(OnExitDb, commit_helper_module: Acme.Tx, commit_helpers: [:commit])
+
+    assert Enum.map(issues, & &1.line_no) == [3, 5]
   end
 end

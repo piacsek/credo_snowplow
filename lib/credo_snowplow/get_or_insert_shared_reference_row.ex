@@ -1,4 +1,4 @@
-defmodule CredoSnowplow.GetOrInsertCatalogRow do
+defmodule CredoSnowplow.GetOrInsertSharedReferenceRow do
   use Credo.Check,
     base_priority: :high,
     category: :warning,
@@ -8,12 +8,14 @@ defmodule CredoSnowplow.GetOrInsertCatalogRow do
     ],
     explanations: [
       check: """
-      Catalog rows (for example `MyApp.Geo.Country`, `MyApp.Billing.Currency` and
-      `MyApp.Accounts.Role`) are shared by every test file. A get-or-insert such as
-      `Repo.get_by(Role, key: key) || insert(:role, key: key)` inserts the row inside the
-      test's sandbox transaction when it is missing. Two async files that both miss insert the
-      same unique key, so the second waits for the first file's whole transaction (a convoy,
-      57014), and files that need two keys in opposite order deadlock (40P01).
+      Shared reference rows, such as countries or roles, are read across test files.
+      Set `catalog_schemas` to a non-empty list of the project's shared schemas.
+      The check assumes no schemas by default.
+
+      A fallback like `Repo.get_by(Role, key: key) || insert(:role, key: key)` inserts
+      a missing row in the test's sandbox transaction. If two async files try to insert
+      the same unique key, one waits for the other's transaction to end. Tests that
+      need two keys in opposite order can deadlock.
 
       Seed the row once before the suite starts (for example from `test/test_helper.exs`,
       outside the sandbox) and read it with `Repo.get_by!`, which fails loudly when the seed
@@ -22,7 +24,7 @@ defmodule CredoSnowplow.GetOrInsertCatalogRow do
       Schemas are matched by their full name, through `alias`, `alias ..., as:` and
       multi-alias forms.
 
-      Guide: https://hexdocs.pm/credo_snowplow/flaky-tests.html#seed-shared-catalog-rows-once
+      Guide: https://hexdocs.pm/credo_snowplow/flaky-tests.html#seed-shared-reference-rows-once
       """,
       params: [
         catalog_schemas: "The schemas whose rows are shared by every test file and seeded before the suite."
@@ -37,12 +39,12 @@ defmodule CredoSnowplow.GetOrInsertCatalogRow do
     issue_meta = IssueMeta.for(source_file, params)
     ast = SourceFile.ast(source_file)
     aliases = aliases(ast)
-    catalog_modules = params |> Params.get(:catalog_schemas, __MODULE__) |> Enum.map(&module_parts/1)
+    reference_modules = params |> Params.get(:catalog_schemas, __MODULE__) |> Enum.map(&module_parts/1)
 
     ast
     |> Macro.prewalk([], fn
       {:||, meta, [left, right]} = node, acc ->
-        if catalog_get_by?(left, aliases, catalog_modules) and writer?(right) do
+        if reference_get_by?(left, aliases, reference_modules) and writer?(right) do
           {node, [issue(issue_meta, meta[:line]) | acc]}
         else
           {node, acc}
@@ -94,15 +96,15 @@ defmodule CredoSnowplow.GetOrInsertCatalogRow do
     |> Enum.map(&String.to_atom/1)
   end
 
-  defp catalog_get_by?(
+  defp reference_get_by?(
          {{:., _, [_repo, :get_by]}, _, [{:__aliases__, _, [first | rest]} | _]},
          aliases,
-         catalog_modules
+         reference_modules
        ) do
-    (Map.get(aliases, first, [first]) ++ rest) in catalog_modules
+    (Map.get(aliases, first, [first]) ++ rest) in reference_modules
   end
 
-  defp catalog_get_by?(_node, _aliases, _catalog_modules) do
+  defp reference_get_by?(_node, _aliases, _reference_modules) do
     false
   end
 
@@ -123,7 +125,7 @@ defmodule CredoSnowplow.GetOrInsertCatalogRow do
       issue_meta,
       line_no: line_no,
       message:
-        "Do not get-or-insert a shared catalog row. Seed it before the suite starts and read it with Repo.get_by!."
+        "Do not get-or-insert a shared reference row. Seed it before the suite starts and read it with Repo.get_by!."
     )
   end
 end

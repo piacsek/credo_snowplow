@@ -20,6 +20,10 @@ defmodule CredoSnowplow.Helpers.AsyncTestFile do
   end
 
   def async_true_module_bodies(ast) do
+    ast |> module_bodies() |> Enum.filter(&async_true?/1)
+  end
+
+  def module_bodies(ast) do
     ast
     |> Macro.prewalk([], fn
       {:defmodule, _meta, [_name, [do: body]]} = node, acc ->
@@ -30,7 +34,6 @@ defmodule CredoSnowplow.Helpers.AsyncTestFile do
     end)
     |> elem(1)
     |> Enum.reverse()
-    |> Enum.filter(&async_true?/1)
   end
 
   defp without_nested_modules(body) do

@@ -203,4 +203,48 @@ defmodule CredoSnowplow.NoBareTaskInLiveViewTest do
       refute issue.message =~ "render_async!"
     end
   end
+
+  test "matches project tasks by module and function alongside standard calls in LiveViews only" do
+    issues =
+      """
+      defmodule Page do
+        use Phoenix.LiveView
+        alias Acme.Jobs, as: Workers
+        alias Task.Supervisor, as: Sup
+        import Acme.Jobs, only: [run_later: 1]
+        Workers.run_later(fun)
+        Workers.other(fun)
+        Other.Jobs.run_later(fun)
+        run_later(fun)
+        Sup.start_child(pid, fun)
+        Task.async(fun)
+      end
+
+      defmodule Worker do
+        Task.start(fun)
+      end
+      """
+      |> to_source_file()
+      |> run_check(NoBareTaskInLiveView,
+        task_helpers: [{Acme.Jobs, :run_later}],
+        render_async_helper: {Acme.Live, :await!}
+      )
+
+    assert Enum.map(issues, & &1.line_no) == [6, 9, 10, 11]
+    assert hd(issues).message =~ "Acme.Live.await!"
+  end
+
+  test "recognizes imported standard supervisor calls in an aliased LiveView" do
+    """
+    defmodule Example do
+      alias Phoenix.LiveView, as: View
+      use View
+      import Task.Supervisor, only: [start_child: 2]
+      start_child(supervisor, fun)
+    end
+    """
+    |> to_source_file()
+    |> run_check(NoBareTaskInLiveView)
+    |> assert_issue()
+  end
 end

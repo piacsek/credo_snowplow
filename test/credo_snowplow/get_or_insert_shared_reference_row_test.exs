@@ -1,12 +1,21 @@
-defmodule CredoSnowplow.GetOrInsertCatalogRowTest do
+defmodule CredoSnowplow.GetOrInsertSharedReferenceRowTest do
   use Credo.Test.Case
 
-  alias CredoSnowplow.GetOrInsertCatalogRow
+  alias CredoSnowplow.GetOrInsertSharedReferenceRow
 
   @my_app [catalog_schemas: [MyApp.Geo.Country, MyApp.Billing.Currency, MyApp.Accounts.Role]]
   @params [catalog_schemas: [Acme.Plans.Plan]]
 
-  test "reports a get-or-insert of a catalog row by its full name" do
+  test "requires explicit reference schemas even when an example module name is used" do
+    assert GetOrInsertSharedReferenceRow.param_defaults()[:catalog_schemas] == []
+
+    "Repo.get_by(MyApp.Accounts.Role, key: key) || insert(:role, key: key)"
+    |> to_source_file()
+    |> run_check(GetOrInsertSharedReferenceRow)
+    |> refute_issues()
+  end
+
+  test "reports a get-or-insert of a shared reference row by its full name" do
     assert [issue] =
              """
              defmodule SomeTest do
@@ -18,15 +27,16 @@ defmodule CredoSnowplow.GetOrInsertCatalogRowTest do
              end
              """
              |> to_source_file()
-             |> run_check(GetOrInsertCatalogRow, @my_app)
+             |> run_check(GetOrInsertSharedReferenceRow, @my_app)
 
-    assert issue.check == GetOrInsertCatalogRow
+    assert issue.check == GetOrInsertSharedReferenceRow
     assert issue.category == :warning
     assert issue.line_no == 5
+    assert issue.message =~ "shared reference row"
     assert issue.message =~ "Repo.get_by!"
   end
 
-  test "reports a get-or-build of an aliased catalog schema with a variable key" do
+  test "reports a get-or-build of an aliased reference schema with a variable key" do
     assert [issue] =
              """
              defmodule SomeTest do
@@ -39,12 +49,12 @@ defmodule CredoSnowplow.GetOrInsertCatalogRowTest do
              end
              """
              |> to_source_file()
-             |> run_check(GetOrInsertCatalogRow, @my_app)
+             |> run_check(GetOrInsertSharedReferenceRow, @my_app)
 
-    assert issue.check == GetOrInsertCatalogRow
+    assert issue.check == GetOrInsertSharedReferenceRow
   end
 
-  test "reports a catalog schema named through a multi-alias" do
+  test "reports a reference schema named through a multi-alias" do
     assert [issue] =
              """
              defmodule SomeTest do
@@ -57,9 +67,9 @@ defmodule CredoSnowplow.GetOrInsertCatalogRowTest do
              end
              """
              |> to_source_file()
-             |> run_check(GetOrInsertCatalogRow, @my_app)
+             |> run_check(GetOrInsertSharedReferenceRow, @my_app)
 
-    assert issue.check == GetOrInsertCatalogRow
+    assert issue.check == GetOrInsertSharedReferenceRow
   end
 
   test "reports a get-or-insert of a currency through Repo.insert!" do
@@ -74,9 +84,9 @@ defmodule CredoSnowplow.GetOrInsertCatalogRowTest do
              end
              """
              |> to_source_file()
-             |> run_check(GetOrInsertCatalogRow, @my_app)
+             |> run_check(GetOrInsertSharedReferenceRow, @my_app)
 
-    assert issue.check == GetOrInsertCatalogRow
+    assert issue.check == GetOrInsertSharedReferenceRow
   end
 
   test "reports a renamed alias" do
@@ -91,9 +101,9 @@ defmodule CredoSnowplow.GetOrInsertCatalogRowTest do
              end
              """
              |> to_source_file()
-             |> run_check(GetOrInsertCatalogRow, @my_app)
+             |> run_check(GetOrInsertSharedReferenceRow, @my_app)
 
-    assert issue.check == GetOrInsertCatalogRow
+    assert issue.check == GetOrInsertSharedReferenceRow
   end
 
   test "does not report Repo.get_by! of a seeded row" do
@@ -105,7 +115,7 @@ defmodule CredoSnowplow.GetOrInsertCatalogRowTest do
     end
     """
     |> to_source_file()
-    |> run_check(GetOrInsertCatalogRow, @my_app)
+    |> run_check(GetOrInsertSharedReferenceRow, @my_app)
     |> refute_issues()
   end
 
@@ -121,7 +131,7 @@ defmodule CredoSnowplow.GetOrInsertCatalogRowTest do
     end
     """
     |> to_source_file()
-    |> run_check(GetOrInsertCatalogRow, @my_app)
+    |> run_check(GetOrInsertSharedReferenceRow, @my_app)
     |> refute_issues()
   end
 
@@ -136,7 +146,7 @@ defmodule CredoSnowplow.GetOrInsertCatalogRowTest do
     end
     """
     |> to_source_file()
-    |> run_check(GetOrInsertCatalogRow, @my_app)
+    |> run_check(GetOrInsertSharedReferenceRow, @my_app)
     |> refute_issues()
   end
 
@@ -149,11 +159,11 @@ defmodule CredoSnowplow.GetOrInsertCatalogRowTest do
     end
     """
     |> to_source_file()
-    |> run_check(GetOrInsertCatalogRow, @my_app)
+    |> run_check(GetOrInsertSharedReferenceRow, @my_app)
     |> refute_issues()
   end
 
-  describe "with configured catalog schemas" do
+  describe "with configured reference schemas" do
     test "reports a get-or-insert of a configured schema" do
       assert [issue] =
                """
@@ -166,12 +176,12 @@ defmodule CredoSnowplow.GetOrInsertCatalogRowTest do
                end
                """
                |> to_source_file()
-               |> run_check(GetOrInsertCatalogRow, @params)
+               |> run_check(GetOrInsertSharedReferenceRow, @params)
 
       assert issue.line_no == 5
     end
 
-    test "does not report a MyApp catalog schema" do
+    test "does not report a MyApp reference schema" do
       """
       defmodule SomeTest do
         defp role!(key) do
@@ -180,7 +190,7 @@ defmodule CredoSnowplow.GetOrInsertCatalogRowTest do
       end
       """
       |> to_source_file()
-      |> run_check(GetOrInsertCatalogRow, @params)
+      |> run_check(GetOrInsertSharedReferenceRow, @params)
       |> refute_issues()
     end
   end
