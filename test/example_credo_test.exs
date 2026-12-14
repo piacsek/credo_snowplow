@@ -3,15 +3,37 @@ defmodule CredoSnowplow.ExampleCredoTest do
 
   alias CredoSnowplow.Helpers.RequiredParams
 
+  @policies [
+    CredoSnowplow.ArrayAggWithoutOrder,
+    CredoSnowplow.ConstantAdvisoryLock,
+    CredoSnowplow.NoMocks,
+    CredoSnowplow.NoNewMockImport,
+    CredoSnowplow.NoRandomFactoryValues,
+    CredoSnowplow.ObanUniqueConflictWithoutPinnedTime,
+    CredoSnowplow.OrderByWithoutTieBreaker,
+    CredoSnowplow.RefuteShortLiteralMatch
+  ]
+
   setup_all do
-    {credo, _bindings} = Code.eval_file("example.credo.exs")
-    config = Enum.find(credo.configs, &(&1.name == "default"))
-    %{extra: config.checks.extra, plugins: config.plugins}
+    example = File.read!("example.credo.exs")
+    baseline = default_config(example)
+    configured = example |> String.replace(~r/^ *# (\{CredoSnowplow\.)/m, "\\1") |> default_config()
+
+    %{baseline: baseline.checks.extra, plugins: baseline.plugins, extra: configured.checks.extra}
   end
 
-  test "enables validation with a runnable baseline", %{extra: extra, plugins: plugins} do
+  test "the baseline includes only runnable general checks", %{baseline: baseline, plugins: plugins} do
     assert {CredoSnowplow.Plugin, []} in plugins
-    assert Enum.flat_map(extra, &RequiredParams.errors/1) == []
+    assert listed_modules(baseline) == check_modules() -- (@policies ++ configuration_required())
+    assert Enum.flat_map(baseline, &RequiredParams.errors/1) == []
+  end
+
+  test "the README command extracts the baseline as pasteable tuples", %{baseline: baseline} do
+    script = ~S|/^ *{CredoSnowplow\./s/},*$/},/p|
+    assert File.read!("README.md") =~ "sed -n '#{script}' deps/credo_snowplow/example.credo.exs"
+    {output, 0} = System.cmd("sed", ["-n", script, "example.credo.exs"])
+    {entries, _} = Code.eval_string("[" <> output <> "{ExistingCheck, []}]")
+    assert entries == baseline ++ [{ExistingCheck, []}]
   end
 
   test "leaves confirmation, migration and quarantine policies to consumers", %{extra: extra} do
@@ -27,19 +49,13 @@ defmodule CredoSnowplow.ExampleCredoTest do
     end
   end
 
-  test "lists every check", %{extra: extra} do
-    assert check_modules() -- listed_modules(extra) == []
+  test "uncommenting the opt-ins lists every check once, in sorted groups", %{extra: extra, baseline: baseline} do
+    assert listed_modules(extra) == @policies ++ configuration_required() ++ listed_modules(baseline)
+    assert Enum.sort(listed_modules(extra)) == check_modules()
   end
 
-  test "lists nothing but checks", %{extra: extra} do
-    assert listed_modules(extra) -- check_modules() == []
-  end
-
-  test "lists the checks in alphabetical order", %{extra: extra} do
-    assert listed_modules(extra) == Enum.sort(listed_modules(extra))
-  end
-
-  test "scopes every enabled check to a set of files", %{extra: extra} do
+  test "all examples have valid options and file scopes, including the opt-ins", %{extra: extra} do
+    assert Enum.flat_map(extra, &RequiredParams.errors/1) == []
     assert unscoped_modules(extra) == []
   end
 
@@ -53,6 +69,15 @@ defmodule CredoSnowplow.ExampleCredoTest do
 
   test "hides every internal helper from the docs" do
     assert Enum.reject(helper_modules(), &hidden_from_docs?/1) == []
+  end
+
+  defp default_config(example) do
+    {credo, _bindings} = Code.eval_string(example)
+    Enum.find(credo.configs, &(&1.name == "default"))
+  end
+
+  defp configuration_required do
+    Enum.reject(check_modules(), &(RequiredParams.errors({&1, []}) == []))
   end
 
   defp check_modules do
@@ -82,7 +107,7 @@ defmodule CredoSnowplow.ExampleCredoTest do
   end
 
   defp unscoped_modules(extra) do
-    for {module, params} <- extra, params != false, not match?(%{included: [_ | _]}, params[:files]), do: module
+    for {module, params} <- extra, params == false or not match?(%{included: [_ | _]}, params[:files]), do: module
   end
 
   defp test_file(module) do

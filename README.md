@@ -19,11 +19,11 @@ project uses. Each entry links to examples in the [flaky tests guide](guides/fla
    mix deps.get
    ```
 
-2. Print the check entries. The example disables checks that need project settings until you
-   supply the [required options](#required-options).
+2. Print only the baseline checks. This skips the [opt-in checks](#opt-in-checks) for specific
+   technologies, team policies and project settings.
 
    ```bash
-   grep -o '^ *{CredoSnowplow\..*}' deps/credo_snowplow/example.credo.exs | sed 's/$/,/'
+   sed -n '/^ *{CredoSnowplow\./s/},*$/},/p' deps/credo_snowplow/example.credo.exs
    ```
 
 3. In `.credo.exs`, add the plugin alongside `checks:` (or append it to the existing `plugins:`
@@ -33,16 +33,17 @@ project uses. Each entry links to examples in the [flaky tests guide](guides/fla
    plugins: [{CredoSnowplow.Plugin, []}],
    checks: %{
      enabled: [
-       {CredoSnowplow.ArrayAggWithoutOrder, [files: %{included: ["lib/"]}]},
        {CredoSnowplow.AssertPatchAfterRenderPatch, [files: %{included: ["test/**/*.exs"]}]},
-       # ... the remaining entries ...
+       {CredoSnowplow.CrossFileHardcodedUniqueValue, [files: %{included: ["test/**/*.exs"]}]},
+       # ... the remaining baseline entries ...
        {Credo.Check.Consistency.ExceptionNames, []},
    ```
 
    Do not put them under an `extra:` key in that file. Credo ignores `extra:` when `enabled:` is
    set, so the checks would not run and nothing would warn.
 
-4. [Configure the checks](#configure-the-checks) with the project's modules and helpers.
+4. Choose any [opt-in checks](#opt-in-checks) that apply, then
+   [configure the checks](#configure-the-checks) with the project's modules and helpers.
 
 5. Confirm how many checks are enabled.
 
@@ -86,6 +87,24 @@ mix credo explain CredoSnowplow.NoSleepInTests
 - The test files are not under `test/` or the code is not under `lib/` (an umbrella, for example):
   each entry sets the files its check runs on, so change those globs to fit the project.
 
+### Opt-in checks
+
+The baseline skips the policies below and the checks with [required options](#required-options).
+In `example.credo.exs`, each opt-in has a commented tuple with a suggested file scope. If you
+copied the file, uncomment the tuple. Otherwise, copy the tuple without the leading `#` into
+the same list as the baseline. Adjust paths and example settings before running Credo.
+
+| Policy | Enable when |
+| --- | --- |
+| `ArrayAggWithoutOrder` | Consumers depend on the order of elements in PostgreSQL arrays. |
+| `ConstantAdvisoryLock` | PostgreSQL advisory locks should use distinct keys for unrelated work. |
+| `NoMocks` | Deployed config must avoid `Mock` and `Mox` modules. Include [config files](#config-files) in Credo's scan. |
+| `NoNewMockImport` | The team is phasing out Mock and `:meck`. Exclude existing uses with `files.excluded`. |
+| `NoRandomFactoryValues` | Test factories must produce deterministic values. |
+| `ObanUniqueConflictWithoutPinnedTime` | Tests assert unique job conflicts with Oban Pro's Smart engine. Scope to finite periods. |
+| `OrderByWithoutTieBreaker` | Ecto queries ordered by date or timestamp must also resolve ties. |
+| `RefuteShortLiteralMatch` | The team discourages short negative substring assertions that can match unrelated output. |
+
 ### Required options
 
 `CredoSnowplow.Plugin` reports all missing or invalid required options together and stops Credo
@@ -93,9 +112,9 @@ with a nonzero exit status before analysis, even when no files match. Only enabl
 configuration. Existing setups without the plugin get a configuration finding when an invalid
 check runs. Add the plugin to validate the whole configuration up front.
 
-For each check below, replace `false` with an options list containing the file scope and the
-required setting. Use the project's own modules and functions. Module names are validated
-without loading the module, so mocks defined only in test support are allowed.
+For each check below, keep the file scope and replace the example settings with the project's
+own modules and functions. The plugin validates names without loading the modules, so mocks
+defined only in test support are allowed.
 
 | Check | Required setting |
 | --- | --- |
@@ -330,9 +349,11 @@ mix credo --strict
 mix test
 ```
 
-`test/example_credo_test.exs` fails when a check is missing from `example.credo.exs`, is out of
-alphabetical order there, lacks a file scope while enabled or has no test file. It also checks the
-example configuration and keeps internal helpers under `CredoSnowplow.Helpers` and hidden from docs.
+`test/example_credo_test.exs` verifies that the README command extracts only the baseline and
+that enabling all opt-ins covers every check exactly once. Keep entries on one line, sort each
+group alphabetically and include a file scope and valid options for each check. The tests also
+require a test file per check and keep internal helpers under `CredoSnowplow.Helpers` and hidden
+from docs.
 
 ## License
 
