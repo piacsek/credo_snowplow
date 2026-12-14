@@ -20,7 +20,8 @@ defmodule CredoSnowplow.GlobalLoggerLevelTest do
     assert issue.check == GlobalLoggerLevel
     assert issue.category == :warning
     assert issue.line_no == 5
-    assert issue.message =~ "Logger.put_module_level"
+    assert issue.message =~ "Logger.put_process_level"
+    refute issue.message =~ "Logger.put_module_level"
   end
 
   test "it should report each Logger.configure with a level in lib code" do
@@ -88,10 +89,72 @@ defmodule CredoSnowplow.GlobalLoggerLevelTest do
     |> refute_issues()
   end
 
-  test "it should NOT report module or process levels" do
+  test "reports module-level overrides in async tests even when restored on exit" do
+    assert [issue] =
+             """
+             defmodule CapturesInfoTest do
+               use ExUnit.Case, async: true
+
+               test "captures info" do
+                 Logger.put_module_level(SomeWorker, :info)
+                 on_exit(fn -> Logger.delete_module_level(SomeWorker) end)
+               end
+             end
+             """
+             |> to_source_file("test/captures_info_test.exs")
+             |> run_check(GlobalLoggerLevel)
+
+    assert issue.line_no == 5
+    assert issue.message =~ "Logger.put_module_level"
+    assert issue.message =~ "Use Logger.put_process_level(self(), level)"
+  end
+
+  test "allows process-level overrides in async tests" do
+    """
+    defmodule QuietTest do
+      use ExUnit.Case, async: true
+
+      test "quiets the current process" do
+        Logger.put_process_level(self(), :warning)
+      end
+    end
+    """
+    |> to_source_file("test/quiet_test.exs")
+    |> run_check(GlobalLoggerLevel)
+    |> refute_issues()
+  end
+
+  test "resolves aliases, imports and pipes in the async module only" do
+    issues =
+      """
+      defmodule AsyncTest do
+        use ExUnit.Case, async: true
+        alias Logger, as: Log
+        import Logger, only: [put_module_level: 2]
+        test "changes module levels" do
+          SomeWorker |> Log.put_module_level(:info)
+          put_module_level(OtherWorker, :error)
+        end
+      end
+      defmodule SyncTest do
+        use ExUnit.Case, async: false
+        test "changes module levels" do
+          Logger.put_module_level(SomeWorker, :info)
+          :logger.set_module_level(OtherWorker, :error)
+        end
+      end
+      """
+      |> to_source_file("test/levels_test.exs")
+      |> run_check(GlobalLoggerLevel)
+
+    assert [%{line_no: 6}, %{line_no: 7}] = issues
+  end
+
+  test "ignores calls to an unrelated module aliased as Logger" do
     """
     defmodule CapturesInfoTest do
       use ExUnit.Case, async: true
+      alias Other.Logger
 
       test "captures info" do
         Logger.put_module_level(SomeWorker, :info)
@@ -124,7 +187,7 @@ defmodule CredoSnowplow.GlobalLoggerLevelTest do
     assert issue.line_no == 4
   end
 
-  test "it should NOT report an Erlang per-module level in an async test file" do
+  test "reports an Erlang per-module override even if restored" do
     """
     defmodule RaisesLevelTest do
       use ExUnit.Case, async: true
@@ -137,13 +200,14 @@ defmodule CredoSnowplow.GlobalLoggerLevelTest do
     """
     |> to_source_file("test/raises_level_test.exs")
     |> run_check(GlobalLoggerLevel)
-    |> refute_issues()
+    |> assert_issue(%{line_no: 5, message: ~r/:logger.set_module_level/})
   end
 
-  test "it should NOT report a per-process level in lib code" do
+  test "allows module and process levels in lib code" do
     """
     defmodule Some.Helper do
       def quietly(fun) do
+        Logger.put_module_level(SomeWorker, :warning)
         Logger.put_process_level(self(), :warning)
         fun.()
       end
