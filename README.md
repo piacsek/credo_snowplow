@@ -130,6 +130,7 @@ defined only in test support are allowed.
 | `MixedFrozenAndWallClock` | Supply `clock_mock`, `freeze_helper` or both. |
 | `PartialClockStub` | Supply `clock_mock` and a non-empty `clock_callbacks` list of names and arities. |
 | `PassthroughClockStub` | Supply `clock_mock`. |
+| `PostgreSQLSequenceReset`, `PostgreSQLSessionAdvisoryLock` | Set `repo_modules` to a non-empty list of PostgreSQL repos, such as `[Acme.Repo]`. |
 
 ```elixir
 {CredoSnowplow.GetOrInsertSharedReferenceRow, [files: %{included: ["test/**/*.exs"]}, catalog_schemas: [Acme.Role]]},
@@ -247,14 +248,23 @@ For a project with sequence-generated user IDs and unique user email addresses, 
 | `OnExitDb` | `repo_modules: [Repo]`, `flag_module: FunWithFlags`, `db_aliases: [:SQL]`, `db_imports: [:insert, :insert!, :insert_list, :insert_pair]`, `commit_helper_module: nil`, `commit_helpers: []` |
 | `PartialClockStub` | `clock_mock: nil`, `clock_callbacks: []` |
 | `PassthroughClockStub` | `clock_mock: nil`, `clock_callbacks: []`, `clock_real: nil`, `freeze_helper: nil` |
+| `PostgreSQLSequenceReset`, `PostgreSQLSessionAdvisoryLock` | `repo_modules: []` |
 | `RefuteShortLiteralMatch`, `ShortBarrierTimeout`, `UncheckedRenderAsync` | `render_async_helper: nil` |
 | `SandboxModeInAsyncTest` | `check_checkout: false`, `commit_helper_module: nil`, `commit_helpers: []` |
 | `SeedsInAsyncTest` | `seeds_module: nil`, `seed_function: nil` |
 
-The checks that look for the repo (`DdlInAsyncTest`, `ConstantAdvisoryLock`, `OnExitDb`)
+`DdlInAsyncTest`, `ConstantAdvisoryLock` and `OnExitDb`
 match any module whose last segment is `Repo` by default, such as `MyApp.Repo`, but not `MyApp.ReadRepo`.
 Setting `repo_modules:` replaces that default, so a project with a second repo lists both, for example
 `repo_modules: [Repo, MyApp.ReadRepo]`, on each of them.
+
+`PostgreSQLSequenceReset` and `PostgreSQLSessionAdvisoryLock` match the exact configured
+repo names after resolving visible aliases. If a case template supplies a bare `Repo` alias,
+include `Repo` explicitly. Both checks inspect literal SQL in `query` and `query!` calls
+on those repos or via `Ecto.Adapters.SQL`. They look for unqualified and `pg_catalog`
+calls in queries and data changes, including `EXPLAIN ANALYZE`. They skip dynamic SQL,
+function definitions and plain `EXPLAIN`. Scope them to shared-database tests.
+They cover synchronous tests too because the effects can survive rollback.
 
 ### Thresholds and field names
 
