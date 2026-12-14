@@ -38,6 +38,53 @@ defmodule CredoSnowplow.EmptyCaptureWithAsyncTest do
              |> run_check(EmptyCaptureWithAsync)
   end
 
+  test "reports exact nonempty log and stderr captures in either operand order" do
+    issues =
+      """
+      defmodule ExactCaptureTest do
+        use ExUnit.Case, async: true
+        test "checks output" do
+          assert capture_log([format: "$message"], fn -> Invoice.run() end) == "paid"
+          assert "paid" == ExUnit.CaptureLog.capture_log(fn -> Invoice.run() end)
+          log = capture_log(fn -> Invoice.run() end)
+          assert "paid" == log
+          assert log === "paid", "unexpected output"
+          {result, text} = with_log(fn -> Invoice.run() end)
+          refute text != "paid"
+          assert result == "ok"
+          assert capture_io(:stderr, fn -> Invoice.warn() end) == "warning"
+        end
+      end
+      """
+      |> to_source_file()
+      |> run_check(EmptyCaptureWithAsync)
+
+    assert Enum.map(issues, & &1.line_no) == [4, 5, 7, 8, 10, 12]
+  end
+
+  test "allows substring matches, stdout and exact text in a synchronous sibling module" do
+    """
+    defmodule AsyncTest do
+      use ExUnit.Case, async: true
+      test "checks output" do
+        log = capture_log(fn -> Invoice.run() end)
+        assert log =~ "invoice 42 paid"
+        refute log == "unrelated"
+        assert capture_io(fn -> IO.write("paid") end) == "paid"
+      end
+    end
+    defmodule SyncTest do
+      use ExUnit.Case
+      test "checks output" do
+        assert capture_log(fn -> Invoice.run() end) == "paid"
+      end
+    end
+    """
+    |> to_source_file()
+    |> run_check(EmptyCaptureWithAsync)
+    |> refute_issues()
+  end
+
   test "reports a variable bound from capture_log" do
     assert [issue] =
              """

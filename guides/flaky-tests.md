@@ -893,37 +893,41 @@ change.
 **Cause.** In `async: true` modules, `ExUnit.CaptureLog` may also capture messages from other
 tests.
 
-**Rule.** In async files, never assert that a capture is empty or holds exactly N lines. Match a
-message distinctive to this test with `=~`. Check: `CredoSnowplow.EmptyCaptureWithAsync`.
+**Rule.** In async tests, avoid comparing the entire capture to a string or asserting an exact
+line count. Match a message distinctive to this test with `=~`. Check: `CredoSnowplow.EmptyCaptureWithAsync`.
 
 Bad:
 
 ```elixir
-assert capture_log(fn -> Billing.charge(invoice) end) == ""
+assert capture_log([format: "$message"], fn -> Billing.charge(invoice) end) == "paid invoice 42"
 ```
 
 Good:
 
 ```elixir
-refute capture_log(fn -> Billing.charge(invoice) end) =~ "charge failed for invoice #{invoice.id}"
+assert capture_log(fn -> Billing.charge(invoice) end) =~ "paid invoice #{invoice.id}"
 ```
 
 ### Never change the global log level
 
 **Symptom.** Log captures in other tests come back empty, or unrelated tests flood the output.
 
-**Cause.** `Logger.configure(level: ...)` changes the level for the whole VM. ExUnit documents the
-behaviour of log capture as undetermined when async tests change the Logger level.
+**Cause.** `Logger.configure(level: ...)` changes the level for the whole VM.
+`Logger.put_module_level/2` and `:logger.set_module_level/2` affect every process logging
+through the selected modules. Restoring the level on exit still leaves a window for overlap.
 
-**Rule.** `Logger.configure(level: ...)` is not allowed in tests. Use
-`Logger.put_process_level(self(), level)` to quiet the test process (it can only raise the level),
-or `Logger.put_module_level/2` in a sync file and delete it in `on_exit`. Check: `CredoSnowplow.GlobalLoggerLevel`.
+**Rule.** Use `Logger.put_process_level(self(), level)` to quiet the test process.
+If a test needs a module override, run it synchronously and restore the previous setting
+on exit. Check: `CredoSnowplow.GlobalLoggerLevel`.
 
 Bad:
 
 ```elixir
+use ExUnit.Case, async: true
+
 setup do
-  Logger.configure(level: :debug)
+  Logger.put_module_level(MyApp.Billing, :error)
+  on_exit(fn -> Logger.delete_module_level(MyApp.Billing) end)
   :ok
 end
 ```
@@ -932,8 +936,7 @@ Good:
 
 ```elixir
 setup do
-  Logger.put_module_level(MyApp.Billing, :debug)
-  on_exit(fn -> Logger.delete_module_level(MyApp.Billing) end)
+  Logger.put_process_level(self(), :error)
   :ok
 end
 ```
