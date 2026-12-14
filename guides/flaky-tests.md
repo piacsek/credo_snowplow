@@ -86,7 +86,9 @@ back on literal dates that expire.
 
 **Rule.** Production code, factories and test support read now and today through the clock module,
 never `DateTime.utc_now/0`, `Date.utc_today/0`, `NaiveDateTime.utc_now/0`, `Timex.now/0` or
-`Timex.today/0`. Tests build dates relative to the clock. `CredoSnowplow.DirectWallClockRead` checks these calls.
+`Timex.today/0`. Erlang's `:erlang.system_time` and `:os.system_time` also bypass the clock.
+`CredoSnowplow.DirectWallClockRead` checks these calls and captures. Use monotonic time for
+elapsed durations. Build test dates relative to the clock.
 
 Bad:
 
@@ -589,16 +591,16 @@ assert render_async!(view) =~ "Total"
 
 ### Never wait less than one second
 
-**Symptom.** `assert_receive`, `assert_redirect` or `assert_patch` fails on a loaded runner and
-passes on a rerun.
+**Symptom.** A message assertion or a task wait times out on a loaded runner and passes on a rerun.
 
-**Cause.** These wait `assert_receive_timeout`, 100 ms by default, or an explicit short timeout. A
-loaded runner takes longer.
+**Cause.** Work in another process can take longer than a short timeout under load.
 
-**Rule.** Set a minimum timeout for `assert_receive`, `assert_redirect`, `assert_patch` and
-`render_async`. The check defaults to 1,000 ms. Adjust `min_timeout` to suit your runners.
-Raise the default in `test/test_helper.exs` with
-`ExUnit.start(assert_receive_timeout: 1_000)`. Check: `CredoSnowplow.ShortBarrierTimeout`.
+**Rule.** `CredoSnowplow.ShortBarrierTimeout` checks explicit waits on `assert_receive`,
+`assert_redirect`, `assert_patch`, `assert_push_event`, `render_async`, `Task.await` and
+`Task.await_many`. The minimum defaults to 1,000 ms. Adjust `min_timeout` to suit your runners.
+For ExUnit message assertions, raise the default in `test/test_helper.exs` with
+`ExUnit.start(assert_receive_timeout: 1_000)`. Task waits have their own default.
+Use `catch_exit` when explicitly testing a task timeout.
 
 Bad:
 

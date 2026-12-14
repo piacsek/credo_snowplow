@@ -9,6 +9,31 @@ defmodule CredoSnowplow.PassthroughClockStubTest do
   @my_app [clock_mock: MyApp.Clock.Mox]
   @params [clock_mock: Acme.Time.Fake, clock_real: Acme.Time.System, freeze_helper: :pin_time!]
 
+  test "reports Erlang system time passthroughs" do
+    issues =
+      """
+      Mox.stub(MyApp.Clock.Mox, :instant, &:erlang.system_time/0)
+      Mox.expect(MyApp.Clock.Mox, :instant, &:os.system_time/1)
+      Mox.stub(MyApp.Clock.Mox, :instant, fn -> :os.system_time(:second) end)
+      Mox.stub(MyApp.Clock.Mox, :instant, &:erlang.system_time(&1))
+      Mox.stub(MyApp.Clock.Mox, :instant, fn unit -> unit |> :os.system_time() end)
+      """
+      |> to_source_file()
+      |> run_check(PassthroughClockStub, @my_app)
+
+    assert Enum.map(issues, & &1.line_no) == [1, 2, 3, 4, 5]
+  end
+
+  test "allows monotonic time and fixed values" do
+    """
+    Mox.stub(MyApp.Clock.Mox, :instant, &:erlang.monotonic_time/1)
+    Mox.stub(MyApp.Clock.Mox, :instant, fn -> 0 end)
+    """
+    |> to_source_file()
+    |> run_check(PassthroughClockStub, @my_app)
+    |> refute_issues()
+  end
+
   test "reports a captured DateTime.utc_now/0" do
     assert [issue] =
              """
