@@ -34,12 +34,17 @@
           # {CredoSnowplow.PartialClockStub, [files: %{included: ["test/**/*.exs"]}, clock_mock: Acme.Clock.Mock, clock_callbacks: [utc_now: 0, utc_today: 0]]},
           # Name the mock used to stub your clock.
           # {CredoSnowplow.PassthroughClockStub, [files: %{included: ["test/**/*.exs"]}, clock_mock: Acme.Clock.Mock]},
+          # List PostgreSQL repos shared across tests.
+          # {CredoSnowplow.PostgreSQLSequenceReset, [files: %{included: ["test/**/*.exs"]}, repo_modules: [Acme.Repo]]},
+          # List PostgreSQL repos using pooled sandbox connections.
+          # {CredoSnowplow.PostgreSQLSessionAdvisoryLock, [files: %{included: ["test/**/*.exs"]}, repo_modules: [Acme.Repo]]},
 
           # Baseline checks.
           {CredoSnowplow.DdlInAsyncTest, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.DirectWallClockRead, [files: %{included: ["lib/", "test/support/"]}]},
           {CredoSnowplow.EmptyCaptureWithAsync, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.EnvWriteWithoutRestore, [files: %{included: ["test/**/*.exs"]}]},
+          {CredoSnowplow.FileLsOrderAssertion, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.FunWithFlagsWriteWithAsync, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.GlobalLoggerLevel, [files: %{included: ["lib/", "test/**/*.exs"]}]},
           {CredoSnowplow.GlobalStateWithAsync, [files: %{included: ["test/**/*.exs"]}]},
@@ -57,6 +62,7 @@
           {CredoSnowplow.SeedsInAsyncTest, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.ShortBarrierTimeout, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.StructTermSort, [files: %{included: ["lib/"]}]},
+          {CredoSnowplow.TaskAsyncStreamOrderAssertion, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.UncheckedRenderAsync, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.UnseededRandomInTest, [files: %{included: ["test/**/*.exs"]}]}
         ]

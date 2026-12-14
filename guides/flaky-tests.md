@@ -21,6 +21,8 @@ additional safeguards you can adopt separately.
    - [Keep schema changes and table locks out of async tests](#keep-schema-changes-and-table-locks-out-of-async-tests)
    - [Isolate tests that run migrations](#isolate-tests-that-run-migrations)
    - [Derive advisory lock keys from the record](#derive-advisory-lock-keys-from-the-record)
+   - [Keep sequence resets out of shared databases](#keep-sequence-resets-out-of-shared-databases)
+   - [Keep session advisory locks out of pooled connections](#keep-session-advisory-locks-out-of-pooled-connections)
    - [Commit outside the sandbox only through a cleanup helper](#commit-outside-the-sandbox-only-through-a-cleanup-helper)
    - [Never reuse a literal unique value across async files](#never-reuse-a-literal-unique-value-across-async-files)
    - [Never insert a fixed id in an async test](#never-insert-a-fixed-id-in-an-async-test)
@@ -38,6 +40,8 @@ additional safeguards you can adopt separately.
    - [Never end a LiveView test with an expectation pending](#never-end-a-liveview-test-with-an-expectation-pending)
    - [Wait on the event, never sleep](#wait-on-the-event-never-sleep)
 5. [Ordering and randomness](#ordering-and-randomness)
+   - [Sort directory listings before comparison](#sort-directory-listings-before-comparison)
+   - [Compare unordered task results by value](#compare-unordered-task-results-by-value)
    - [Break ties when ordering by a timestamp](#break-ties-when-ordering-by-a-timestamp)
    - [Sort dates with their module](#sort-dates-with-their-module)
    - [Order inside SQL aggregates](#order-inside-sql-aggregates)
@@ -359,6 +363,40 @@ Good:
 ```elixir
 Repo.query!("SELECT pg_advisory_xact_lock($1)", [:erlang.phash2({:invoice, invoice.id})])
 ```
+
+### Keep sequence resets out of shared databases
+
+**Symptom.** An insert fails with a duplicate primary key after another test resets a sequence.
+
+**Cause.** PostgreSQL makes changes from `setval` visible to other sessions immediately.
+Rolling back the sandbox transaction leaves the sequence at its new position.
+
+```elixir
+Repo.query!("SELECT setval('invoices_id_seq', 1, false)")
+```
+
+**Rule.** Use the ID returned by each insert. Run deliberate sequence resets in an isolated
+database. Configure `CredoSnowplow.PostgreSQLSequenceReset` with `repo_modules: [Acme.Repo]`
+to report literal SQL calling `setval` on shared repos, including in synchronous tests.
+
+### Keep session advisory locks out of pooled connections
+
+**Symptom.** An advisory lock request times out after the test that acquired the lock has ended.
+
+**Cause.** A session lock stays with the database connection when the sandbox rolls back.
+Other connections can keep waiting while that connection sits idle in the pool.
+
+**Rule.** Use a transaction lock when the lock should end at rollback.
+
+```elixir
+Repo.query!("SELECT pg_advisory_xact_lock($1)", [invoice.id])
+```
+
+For intentional session locks, guarantee release on the same connection. Configure
+`CredoSnowplow.PostgreSQLSessionAdvisoryLock` with `repo_modules: [Acme.Repo]` to flag
+`pg_advisory_lock`, `pg_try_advisory_lock` and their shared variants in literal SQL.
+It reports acquisitions even when cleanup is present. Exclude files that deliberately
+exercise session locking on isolated connections.
 
 ### Commit outside the sandbox only through a cleanup helper
 
@@ -745,6 +783,45 @@ assert Repo.get_by!(Export, account_id: account.id).status == :done
 ## Ordering and randomness
 
 The same data comes back in a different order, or the test data changes on every run.
+
+### Sort directory listings before comparison
+
+**Symptom.** An export test passes locally but reports the same files in a different order on CI.
+
+**Cause.** `File.ls` and `File.ls!` return filenames in filesystem order, which can change
+with the filesystem or file creation history.
+
+**Rule.** Sort names before comparing them to a fixed list. `CredoSnowplow.FileLsOrderAssertion`
+checks multi-entry list assertions, including `{:ok, names}` results from `File.ls`.
+
+```elixir
+# Fragile
+assert File.ls!(out_dir) == ["a.csv", "b.csv"]
+
+# Stable
+assert Enum.sort(File.ls!(out_dir)) == ["a.csv", "b.csv"]
+```
+
+### Compare unordered task results by value
+
+**Symptom.** Two successful results sometimes trade places in a test.
+
+**Cause.** With `ordered: false`, `Task.async_stream` can emit the second result first.
+
+**Rule.** Keep the default ordered delivery when input order matters. Otherwise sort both
+lists before comparison. `CredoSnowplow.TaskAsyncStreamOrderAssertion` checks fixed-order
+assertions on `Enum.to_list` results with explicit `ordered: false`. It skips literal
+`max_concurrency: 1`. Both ordering checks follow simple bindings within the same block.
+
+```elixir
+results = Task.async_stream([a, b], &fetch/1, ordered: false) |> Enum.to_list()
+
+# Fragile
+assert results == [{:ok, a}, {:ok, b}]
+
+# Stable
+assert Enum.sort(results) == Enum.sort([{:ok, a}, {:ok, b}])
+```
 
 ### Break ties when ordering by a timestamp
 
