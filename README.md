@@ -132,6 +132,7 @@ defined only in test support are allowed.
 | `MixedFrozenAndWallClock` | Supply `clock_mock`, `freeze_helper` or both. |
 | `PartialClockStub` | Supply `clock_mock` and a non-empty `clock_callbacks` list of names and arities. |
 | `PassthroughClockStub` | Supply `clock_mock`. |
+| `PhoenixPubSubUnpinnedEvent` | Map shared topics to event tags in `shared_events`, for example `%{"exports" => [:exported]}`. |
 | `PostgreSQLSequenceReset`, `PostgreSQLSessionAdvisoryLock` | Set `repo_modules` to a non-empty list of PostgreSQL repos, such as `[Acme.Repo]`. |
 
 ```elixir
@@ -250,6 +251,7 @@ For a project with sequence-generated user IDs and unique user email addresses, 
 | `OnExitDb` | `repo_modules: [Repo]`, `flag_module: FunWithFlags`, `db_aliases: [:SQL]`, `db_imports: [:insert, :insert!, :insert_list, :insert_pair]`, `commit_helper_module: nil`, `commit_helpers: []` |
 | `PartialClockStub` | `clock_mock: nil`, `clock_callbacks: []` |
 | `PassthroughClockStub` | `clock_mock: nil`, `clock_callbacks: []`, `clock_real: nil`, `freeze_helper: nil` |
+| `PhoenixPubSubUnpinnedEvent` | `shared_events: %{}` |
 | `PostgreSQLSequenceReset`, `PostgreSQLSessionAdvisoryLock` | `repo_modules: []` |
 | `RefuteShortLiteralMatch`, `ShortBarrierTimeout`, `UncheckedRenderAsync` | `render_async_helper: nil` |
 | `SandboxModeInAsyncTest` | `check_checkout: false`, `commit_helper_module: nil`, `commit_helpers: []` |

@@ -31,6 +31,7 @@ additional safeguards you can adopt separately.
    - [Leave sandbox checkout and mode to the case template](#leave-sandbox-checkout-and-mode-to-the-case-template)
    - [Run background work under a supervisor](#run-background-work-under-a-supervisor)
 3. [Assertions that match by accident](#assertions-that-match-by-accident)
+   - [Pin the expected event before receiving](#pin-the-expected-event-before-receiving)
    - [Never refute a short literal against a whole page](#never-refute-a-short-literal-against-a-whole-page)
 4. [LiveView and background work](#liveview-and-background-work)
    - [Wait for async work through one checked helper](#wait-for-async-work-through-one-checked-helper)
@@ -585,6 +586,19 @@ Task.Supervisor.start_child(MyApp.TaskSupervisor, fn -> Mailer.deliver(email) en
 ## Assertions that match by accident
 
 A short string turns up inside a random token, an id or a timestamp.
+
+### Pin the expected event before receiving
+
+`CredoSnowplow.PhoenixPubSubUnpinnedEvent` checks async modules with a literal subscription in the same block. Set `shared_events: %{"exports" => [:exported]}` only for shared topic and event pairs where the test should select a specific event. Leave intentional first-event assertions out of scope.
+
+Checking `assert id == user.id` after binding `id` in `assert_receive {:exported, id}` may consume another test’s event. Bind the expected value first so the mailbox can skip unrelated events.
+
+```elixir
+Phoenix.PubSub.subscribe(App.PubSub, "exports")
+expected_id = user.id
+Export.start(user)
+assert_receive {:exported, ^expected_id}, 1_000
+```
 
 ### Never refute a short literal against a whole page
 

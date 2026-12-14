@@ -75,10 +75,11 @@ A **Policy** label marks a choice that depends on your team's conventions or inf
 | [`ConstantAdvisoryLock`](flaky-tests.md#derive-advisory-lock-keys-from-the-record) | **Policy** Check transaction advisory locks intended to protect individual records. |
 | [`ArrayAggWithoutOrder`](flaky-tests.md#order-inside-sql-aggregates) | **Policy** Check SQL aggregates when consumers rely on the order of the result. |
 
-## Phoenix LiveView
+## Phoenix LiveView and PubSub
 
 | Check | When to use it |
 | --- | --- |
+| [`PhoenixPubSubUnpinnedEvent`](flaky-tests.md#pin-the-expected-event-before-receiving) | **Configure** Map shared Phoenix PubSub topics to event tags whose IDs should be pinned in `assert_receive`. |
 | [`LiveViewEndsWithPendingExpect`](flaky-tests.md#never-end-a-liveview-test-with-an-expectation-pending) | Use with Mox when an expectation may run after a LiveView mounts. |
 | [`NoBareTaskInLiveView`](flaky-tests.md#never-start-a-bare-task-in-a-liveview) | Prefer LiveView-managed tasks. Add project wrappers to `task_helpers` as `{Module, :function}` pairs. |
 | [`UncheckedRenderAsync`](flaky-tests.md#wait-for-async-work-through-one-checked-helper) | Check local `render_async` calls for unchecked failures. Optionally name a checked wrapper with `render_async_helper`. |
