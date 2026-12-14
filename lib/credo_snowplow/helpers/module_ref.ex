@@ -66,7 +66,7 @@ defmodule CredoSnowplow.Helpers.ModuleRef do
     Map.get(aliases, first, [first]) ++ rest
   end
 
-  defp segments(module) do
+  def segments(module) do
     module
     |> Module.split()
     |> Enum.map(&String.to_atom/1)

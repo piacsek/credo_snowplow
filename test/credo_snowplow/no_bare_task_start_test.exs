@@ -137,4 +137,20 @@ defmodule CredoSnowplow.NoBareTaskStartTest do
     |> run_check(NoBareTaskStart)
     |> refute_issues()
   end
+
+  test "distinguishes Task aliases from unrelated modules even with custom advice" do
+    issues =
+      """
+      alias Task, as: Background
+      alias Acme.Task, as: Task
+      Background.start(fun)
+      Task.start(fun)
+      Other.start(fun)
+      spawn(fun)
+      """
+      |> to_source_file()
+      |> run_check(NoBareTaskStart, @params)
+
+    assert Enum.map(issues, & &1.line_no) == [3, 6]
+  end
 end

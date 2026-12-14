@@ -243,4 +243,26 @@ defmodule CredoSnowplow.UncheckedRenderAsyncTest do
       |> refute_issues()
     end
   end
+
+  test "a checked wrapper can share the Phoenix function name without hiding standard calls" do
+    issues =
+      """
+      defmodule Checked do
+        import Acme.Live, only: [render_async: 1]
+        render_async(view)
+        view |> render_async()
+        Other.render_async(view)
+      end
+      defmodule Raw do
+        import Phoenix.LiveViewTest
+        render_async(view)
+      end
+      """
+      |> to_source_file()
+      |> run_check(UncheckedRenderAsync, render_async_helper: {Acme.Live, :render_async})
+
+    assert [issue] = issues
+    assert issue.line_no == 9
+    assert issue.message =~ "Acme.Live.render_async"
+  end
 end
