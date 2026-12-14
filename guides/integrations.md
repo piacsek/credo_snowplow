@@ -13,6 +13,7 @@ A **Policy** label marks a choice that depends on your team's conventions or inf
 
 | Check | When to use it |
 | --- | --- |
+| [`ProcessMonitorAfterStop`](flaky-tests.md#monitor-the-worker-before-requesting-shutdown) | **Configure** Set `stop_messages` to detect a late monitor followed by a specific exit reason assertion. |
 | [`NoSleepInTests`](flaky-tests.md#wait-on-the-event-never-sleep) | Replace fixed sleeps with a completion signal. |
 | [`ShortBarrierTimeout`](flaky-tests.md#never-wait-less-than-one-second) | Check explicit ExUnit, LiveView and Task timeouts in tests. Set `min_timeout` in milliseconds for your runners. |
 | [`EmptyCaptureWithAsync`](flaky-tests.md#never-assert-an-empty-or-exact-log-capture-in-async-tests) | Avoid empty or exact captures when concurrent tests can write to the log or stderr. |
@@ -23,6 +24,7 @@ A **Policy** label marks a choice that depends on your team's conventions or inf
 | [`FileLsOrderAssertion`](flaky-tests.md#sort-directory-listings-before-comparison) | Find fixed-order assertions on `File.ls` and `File.ls!` results. |
 | [`TaskAsyncStreamOrderAssertion`](flaky-tests.md#compare-unordered-task-results-by-value) | Find assertions that rely on the order of `Task.async_stream` results with `ordered: false`. |
 | [`StructTermSort`](flaky-tests.md#sort-dates-with-their-module) | Check date and time comparisons. Set `date_field_pattern` if your field names differ. |
+| [`TaskSupervisorFileRead`](flaky-tests.md#wait-for-the-supervised-writer-before-reading) | Check immediate file assertions after `Task.Supervisor.start_child`. Configure custom writers with `file_writers`. |
 | [`NoBareTaskStart`](flaky-tests.md#run-background-work-under-a-supervisor) | Supervise background work. A project supervisor helper is optional. |
 
 ## Shared VM state and Mix
