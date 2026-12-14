@@ -89,7 +89,7 @@ defmodule CredoSnowplow.GlobalLoggerLevelTest do
     |> refute_issues()
   end
 
-  test "reports module overrides in async tests even if restored, but allows process levels" do
+  test "reports module-level overrides in async tests even when restored on exit" do
     assert [issue] =
              """
              defmodule CapturesInfoTest do
@@ -98,7 +98,6 @@ defmodule CredoSnowplow.GlobalLoggerLevelTest do
                test "captures info" do
                  Logger.put_module_level(SomeWorker, :info)
                  on_exit(fn -> Logger.delete_module_level(SomeWorker) end)
-                 Logger.put_process_level(self(), :warning)
                end
              end
              """
@@ -107,7 +106,22 @@ defmodule CredoSnowplow.GlobalLoggerLevelTest do
 
     assert issue.line_no == 5
     assert issue.message =~ "Logger.put_module_level"
-    assert issue.message =~ "Logger.put_process_level"
+    assert issue.message =~ "Use Logger.put_process_level(self(), level)"
+  end
+
+  test "allows process-level overrides in async tests" do
+    """
+    defmodule QuietTest do
+      use ExUnit.Case, async: true
+
+      test "quiets the current process" do
+        Logger.put_process_level(self(), :warning)
+      end
+    end
+    """
+    |> to_source_file("test/quiet_test.exs")
+    |> run_check(GlobalLoggerLevel)
+    |> refute_issues()
   end
 
   test "resolves aliases, imports and pipes in the async module only" do
@@ -136,7 +150,7 @@ defmodule CredoSnowplow.GlobalLoggerLevelTest do
     assert [%{line_no: 6}, %{line_no: 7}] = issues
   end
 
-  test "allows process levels and unrelated Logger modules" do
+  test "ignores calls to an unrelated module aliased as Logger" do
     """
     defmodule CapturesInfoTest do
       use ExUnit.Case, async: true
