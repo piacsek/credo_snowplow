@@ -410,4 +410,150 @@ defmodule CredoSnowplow.GlobalStateWithAsyncTest do
     |> run_check(GlobalStateWithAsync)
     |> refute_issues()
   end
+
+  describe "working directory" do
+    test "reports changes even when a callback restores the directory" do
+      issues =
+        """
+        defmodule ChangesDirectory do
+          use ExUnit.Case, async: true
+          alias File, as: Files
+          import File, only: [cd!: 2]
+          test "changes directory" do
+            File.cd("fixtures")
+            Files.cd!("fixtures")
+            File.cd!("fixtures", fn -> :ok end)
+            "fixtures" |> cd!(fn -> :ok end)
+          end
+        end
+        """
+        |> to_source_file()
+        |> run_check(GlobalStateWithAsync)
+
+      assert Enum.map(issues, & &1.line_no) == [6, 7, 8, 9]
+      assert Enum.all?(issues, &(&1.message =~ "System.cmd"))
+    end
+
+    test "allows reads, command-local directories and synchronous siblings" do
+      """
+      defmodule Reads do
+        use ExUnit.Case, async: true
+        test "reads" do
+          File.cwd!()
+          System.cmd("ls", [], cd: "fixtures")
+          alias Other.File
+          File.cd!("fixtures")
+        end
+      end
+
+      defmodule Changes do
+        use ExUnit.Case
+        test "changes" do
+          File.cd!("fixtures")
+          System.put_env("FOO", "bar")
+        end
+      end
+      """
+      |> to_source_file()
+      |> run_check(GlobalStateWithAsync)
+      |> refute_issues()
+    end
+  end
+
+  describe "shared fixture names" do
+    test "reports private named ETS tables in concurrent files" do
+      files = [
+        fixture("Prices", ":ets.new(:prices, [:private, :named_table])"),
+        fixture("Quotes", ":prices |> :ets.new([:named_table])")
+      ]
+
+      issues = run_check(files, GlobalStateWithAsync)
+      assert Enum.sort(Enum.map(issues, & &1.filename)) == ["Prices.exs", "Quotes.exs"]
+      assert Enum.all?(issues, &(&1.message =~ ":prices" and &1.message =~ "table ID"))
+    end
+
+    test "matches a shared local name across Agent and GenServer in the same file" do
+      issues =
+        """
+        defmodule First do
+          use ExUnit.Case, async: true
+          alias MyApp.PriceCache
+          test "agent", do: Agent.start_link(fn -> %{} end, name: PriceCache)
+        end
+        defmodule Second do
+          use ExUnit.Case, async: true
+          test "worker", do: GenServer.start(Worker, [], name: MyApp.PriceCache)
+        end
+        """
+        |> to_source_file()
+        |> run_check(GlobalStateWithAsync)
+
+      assert Enum.map(issues, & &1.line_no) == [4, 8]
+      assert Enum.all?(issues, &(&1.message =~ "MyApp.PriceCache" and &1.message =~ "PID"))
+    end
+
+    test "one literal can conflict with itself across parameter sets" do
+      issues =
+        fixture(
+          "Locales",
+          """
+          :ets.new(:prices, [:named_table])
+          Agent.start(fn -> %{} end, name: :prices)
+          """,
+          "async: true, parameterize: [%{lang: :en}, %{lang: :fr}]"
+        )
+        |> run_check(GlobalStateWithAsync)
+
+      assert length(issues) == 2
+    end
+
+    test "allows unrelated calls, distinct namespaces and dynamic names" do
+      files = [
+        fixture("First", """
+        :ets.new(:cache, [:private])
+        :ets.new(:prices, [:named_table])
+        Agent.start_link(fn -> %{} end, name: :cache)
+        GenServer.start_link(Worker, [name: :other])
+        """),
+        fixture("Second", """
+        :ets.new(:cache, [:named_table])
+        :ets.new(dynamic, [:named_table])
+        GenServer.start_link(Worker, [], name: :prices)
+        Agent.start(fn -> %{} end)
+        Agent.start(fn -> %{} end, name: {:via, Registry, {Registry, make_ref()}})
+        Other.start_link(fn -> %{} end, name: :cache)
+        Agent.start(fn -> %{} end, name: :other)
+        """)
+      ]
+
+      files |> run_check(GlobalStateWithAsync) |> refute_issues()
+    end
+
+    test "allows serial reuse including groups and sync modules" do
+      body = """
+      :ets.new(:prices, [:named_table])
+      GenServer.start_link(Worker, [], name: Prices)
+      """
+
+      [
+        fixture("Prices", body <> body, "async: true, group: :prices"),
+        fixture("Quotes", body, "async: true, group: :prices"),
+        fixture("Serial", body, "async: false")
+      ]
+      |> run_check(GlobalStateWithAsync)
+      |> refute_issues()
+    end
+  end
+
+  defp fixture(name, body, options \\ "async: true") do
+    """
+    defmodule #{name} do
+      use ExUnit.Case, #{options}
+      test "creates fixture" do
+        #{body}
+      end
+    end
+    """
+    |> to_source_file("#{name}.exs")
+  end
 end

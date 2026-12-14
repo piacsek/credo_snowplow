@@ -14,7 +14,7 @@ A **Policy** label marks a choice that depends on your team's conventions or inf
 | Check | When to use it |
 | --- | --- |
 | [`NoSleepInTests`](flaky-tests.md#wait-on-the-event-never-sleep) | Replace fixed sleeps with a completion signal. |
-| [`ShortBarrierTimeout`](flaky-tests.md#never-wait-less-than-one-second) | Check explicit waits in ExUnit and LiveView tests. Set `min_timeout` in milliseconds for your runners. |
+| [`ShortBarrierTimeout`](flaky-tests.md#never-wait-less-than-one-second) | Check explicit ExUnit, LiveView and Task timeouts in tests. Set `min_timeout` in milliseconds for your runners. |
 | [`EmptyCaptureWithAsync`](flaky-tests.md#never-assert-an-empty-or-exact-log-capture-in-async-tests) | Avoid empty or exact captures when concurrent tests can write to the log or stderr. |
 | [`RefuteShortLiteralMatch`](flaky-tests.md#never-refute-a-short-literal-against-a-whole-page) | **Policy** Focus negative assertions on a field or element. Tune literal limits for your output. |
 | [`UnseededRandomInTest`](flaky-tests.md#pin-the-seed-of-any-random-pick-in-a-test) | Make random test inputs reproducible with a local seed or explicit cases. |
@@ -29,7 +29,7 @@ A **Policy** label marks a choice that depends on your team's conventions or inf
 | --- | --- |
 | [`EnvWriteWithoutRestore`](flaky-tests.md#restore-every-environment-write-after-the-test) | Restore application or system settings even when a test fails. |
 | [`PutEnvWithAsync`](flaky-tests.md#never-write-global-state-in-async-files) | Keep `Application.put_env` out of concurrent tests. |
-| [`GlobalStateWithAsync`](flaky-tests.md#never-write-global-state-in-async-files) | Check other global writes. Add project functions to `sync_only` as `{Module, :function, arity}`. |
+| [`GlobalStateWithAsync`](flaky-tests.md#never-write-global-state-in-async-files) | Check global writes, working directory changes and collisions on ETS and process names. Add project functions to `sync_only` as `{Module, :function, arity}`. |
 | [`GlobalLoggerLevel`](flaky-tests.md#never-change-the-global-log-level) | Avoid VM-wide log level changes and module-level overrides in async tests. |
 | [`MixShellOutsideHelper`](flaky-tests.md#set-the-mix-shell-only-through-a-restoring-helper) | Use a restoring helper for Mix task tests. Scope the check outside its implementation. |
 
