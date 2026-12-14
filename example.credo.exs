@@ -42,6 +42,8 @@
           # {CredoSnowplow.PostgreSQLSequenceReset, [files: %{included: ["test/**/*.exs"]}, repo_modules: [Acme.Repo]]},
           # List PostgreSQL repos using pooled sandbox connections.
           # {CredoSnowplow.PostgreSQLSessionAdvisoryLock, [files: %{included: ["test/**/*.exs"]}, repo_modules: [Acme.Repo]]},
+          # List atom messages that tell your workers to stop.
+          # {CredoSnowplow.ProcessMonitorAfterStop, [files: %{included: ["test/**/*.exs"]}, stop_messages: [:stop]]},
 
           # Baseline checks.
           {CredoSnowplow.DdlInAsyncTest, [files: %{included: ["test/**/*.exs"]}]},
@@ -67,6 +69,7 @@
           {CredoSnowplow.ShortBarrierTimeout, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.StructTermSort, [files: %{included: ["lib/"]}]},
           {CredoSnowplow.TaskAsyncStreamOrderAssertion, [files: %{included: ["test/**/*.exs"]}]},
+          {CredoSnowplow.TaskSupervisorFileRead, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.UncheckedRenderAsync, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.UnseededRandomInTest, [files: %{included: ["test/**/*.exs"]}]}
         ]

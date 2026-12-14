@@ -105,6 +105,12 @@ defmodule CredoSnowplow.Helpers.RequiredParams do
   defp valid?(:string_list, [_ | _] = keys), do: valid_list?(:string, keys)
   defp valid?(:string, value), do: is_binary(value) and String.trim(value) != ""
 
+  defp valid?(:stop_messages, [_ | _] = tags), do: valid_list?(:field, tags)
+  defp valid?(:writers, [_ | _] = writers), do: valid_list?(:writer, writers)
+
+  defp valid?(:writer, {module, name, arity}),
+    do: valid?(:module, module) and valid?(:function, name) and is_integer(arity) and arity in 1..255
+
   defp valid?(:positive_integer, value), do: is_integer(value) and value > 0
   defp valid?(:regex, value), do: is_struct(value, Regex)
   defp valid?(_type, _value), do: false
@@ -121,6 +127,8 @@ defmodule CredoSnowplow.Helpers.RequiredParams do
   defp description(:positive_integer), do: "a positive integer"
   defp description(:field_map), do: "a non-empty map of owner strings to non-empty lists of field atoms"
   defp description(:string_list), do: "a non-empty list of non-blank strings"
+  defp description(:stop_messages), do: "a non-empty list of stop message atoms"
+  defp description(:writers), do: "a non-empty list of module, function and positive arity tuples"
   defp description(:regex), do: "a regular expression"
   defp description(:module), do: "an Elixir module"
   defp description(:function), do: "a function name atom"

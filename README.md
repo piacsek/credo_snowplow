@@ -134,6 +134,7 @@ defined only in test support are allowed.
 | `PassthroughClockStub` | Supply `clock_mock`. |
 | `PhoenixPubSubUnpinnedEvent` | Map shared topics to event tags in `shared_events`, for example `%{"exports" => [:exported]}`. |
 | `PostgreSQLSequenceReset`, `PostgreSQLSessionAdvisoryLock` | Set `repo_modules` to a non-empty list of PostgreSQL repos, such as `[Acme.Repo]`. |
+| `ProcessMonitorAfterStop` | Set `stop_messages` to the atom messages that request shutdown. |
 
 ```elixir
 {CredoSnowplow.GetOrInsertSharedReferenceRow, [files: %{included: ["test/**/*.exs"]}, catalog_schemas: [Acme.Role]]},
@@ -253,9 +254,11 @@ For a project with sequence-generated user IDs and unique user email addresses, 
 | `PassthroughClockStub` | `clock_mock: nil`, `clock_callbacks: []`, `clock_real: nil`, `freeze_helper: nil` |
 | `PhoenixPubSubUnpinnedEvent` | `shared_events: %{}` |
 | `PostgreSQLSequenceReset`, `PostgreSQLSessionAdvisoryLock` | `repo_modules: []` |
+| `ProcessMonitorAfterStop` | `stop_messages: []` |
 | `RefuteShortLiteralMatch`, `ShortBarrierTimeout`, `UncheckedRenderAsync` | `render_async_helper: nil` |
 | `SandboxModeInAsyncTest` | `check_checkout: false`, `commit_helper_module: nil`, `commit_helpers: []` |
 | `SeedsInAsyncTest` | `seeds_module: nil`, `seed_function: nil` |
+| `TaskSupervisorFileRead` | `file_writers: []` |
 
 `DdlInAsyncTest`, `ConstantAdvisoryLock` and `OnExitDb`
 match any module whose last segment is `Repo` by default, such as `MyApp.Repo`, but not `MyApp.ReadRepo`.

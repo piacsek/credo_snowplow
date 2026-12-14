@@ -29,6 +29,7 @@ additional safeguards you can adopt separately.
    - [Never fold a unique integer into a small range](#never-fold-a-unique-integer-into-a-small-range)
    - [Seed shared reference rows once](#seed-shared-reference-rows-once)
    - [Leave sandbox checkout and mode to the case template](#leave-sandbox-checkout-and-mode-to-the-case-template)
+   - [Wait for the supervised writer before reading](#wait-for-the-supervised-writer-before-reading)
    - [Run background work under a supervisor](#run-background-work-under-a-supervisor)
 3. [Assertions that match by accident](#assertions-that-match-by-accident)
    - [Pin the expected event before receiving](#pin-the-expected-event-before-receiving)
@@ -40,6 +41,7 @@ additional safeguards you can adopt separately.
    - [Wait for a confirmed action before reading its effects](#wait-for-a-confirmed-action-before-reading-its-effects)
    - [Never start a bare task in a LiveView](#never-start-a-bare-task-in-a-liveview)
    - [Never end a LiveView test with an expectation pending](#never-end-a-liveview-test-with-an-expectation-pending)
+   - [Monitor the worker before requesting shutdown](#monitor-the-worker-before-requesting-shutdown)
    - [Wait on the event, never sleep](#wait-on-the-event-never-sleep)
 5. [Ordering and randomness](#ordering-and-randomness)
    - [Sort directory listings before comparison](#sort-directory-listings-before-comparison)
@@ -560,6 +562,18 @@ Good:
 use MyApp.DataCase, async: true
 ```
 
+### Wait for the supervised writer before reading
+
+`CredoSnowplow.TaskSupervisorFileRead` checks an immediate assertion on `File.read` or `File.read!` after a supervised child writes the same path variable or literal. It recognizes a single direct `File.write` or `File.write!` call in an anonymous function. Set `file_writers: [{Export, :write!, 1}]` to include a project writer that takes the path first.
+
+Starting the child only confirms startup. Await the task or send confirmation after a successful write.
+
+```elixir
+task = Task.Supervisor.async(ExportSupervisor, fn -> Export.write!(path) end)
+Task.await(task)
+assert File.read!(path) == content
+```
+
 ### Run background work under a supervisor
 
 **Symptom.** `DBConnection.Error: owner #PID<...> exited` after a test has finished, sometimes
@@ -777,6 +791,18 @@ test "mounting sends the welcome email", %{conn: conn} do
   assert_receive {:delivered, _email}, 1_000
 end
 ```
+
+### Monitor the worker before requesting shutdown
+
+`CredoSnowplow.ProcessMonitorAfterStop` checks three consecutive statements when `stop_messages: [:stop]` identifies a project shutdown request. If the worker exits between `send(pid, :stop)` and `Process.monitor(pid)`, the monitor can report `:noproc`. A longer receive timeout cannot recover the original exit reason.
+
+```elixir
+ref = Process.monitor(pid)
+send(pid, :stop)
+assert_receive {:DOWN, ^ref, :process, ^pid, :normal}, 1_000
+```
+
+The check requires a pinned reference and PID and a literal exit reason other than `:noproc`.
 
 ### Wait on the event, never sleep
 
