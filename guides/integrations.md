@@ -13,7 +13,6 @@ A **Policy** label marks a choice that depends on your team's conventions or inf
 
 | Check | When to use it |
 | --- | --- |
-| [`EmptyOrUnimplementedTest`](flaky-tests.md#write-the-test-or-delete-it) | Catch empty test bodies and unfinished declarations. |
 | [`NoSleepInTests`](flaky-tests.md#wait-on-the-event-never-sleep) | Replace fixed sleeps with a completion signal. |
 | [`ShortBarrierTimeout`](flaky-tests.md#never-wait-less-than-one-second) | Check explicit waits in ExUnit and LiveView tests. Set `min_timeout` in milliseconds for your runners. |
 | [`EmptyCaptureWithAsync`](flaky-tests.md#never-assert-an-empty-or-exact-log-capture-in-async-tests) | Avoid empty or exact captures when concurrent tests can write to the log or stderr. |
@@ -47,10 +46,8 @@ A **Policy** label marks a choice that depends on your team's conventions or inf
 
 | Check | When to use it |
 | --- | --- |
-| [`MoxWithoutVerification`](flaky-tests.md#verify-mox-expectations) | Check files that directly import Mox for `setup :verify_on_exit!`. |
 | [`MockWithAsync`](flaky-tests.md#replace-module-swapping-mocks-with-mox) | Keep Mock imports out of async tests. |
 | [`NoNewMockImport`](flaky-tests.md#replace-module-swapping-mocks-with-mox) | **Policy** Choose this when migrating away from Mock and meck, including in synchronous tests. |
-| [`NoMocks`](flaky-tests.md#keep-test-doubles-out-of-production-configuration) | **Policy** Scope to configuration files that should never reference modules ending in `.Mock` or `.Mox`. Include `config/` in Credo's top-level files. |
 
 ## Ecto SQL sandbox and fixtures
 
@@ -77,7 +74,6 @@ A **Policy** label marks a choice that depends on your team's conventions or inf
 
 | Check | When to use it |
 | --- | --- |
-| [`AssertPatchAfterRenderPatch`](flaky-tests.md#assert-the-patch-the-page-pushes) | Avoid consuming a stale patch notification in a navigation assertion. |
 | [`LiveViewEndsWithPendingExpect`](flaky-tests.md#never-end-a-liveview-test-with-an-expectation-pending) | Use with Mox when an expectation may run after a LiveView mounts. |
 | [`NoBareTaskInLiveView`](flaky-tests.md#never-start-a-bare-task-in-a-liveview) | Prefer LiveView-managed tasks. Add project wrappers to `task_helpers` as `{Module, :function}` pairs. |
 | [`UncheckedRenderAsync`](flaky-tests.md#wait-for-async-work-through-one-checked-helper) | Check local `render_async` calls for unchecked failures. Optionally name a checked wrapper with `render_async_helper`. |

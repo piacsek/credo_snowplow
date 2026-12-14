@@ -40,8 +40,8 @@ project uses. Each entry links to examples in the [flaky tests guide](guides/fla
    plugins: [{CredoSnowplow.Plugin, []}],
    checks: %{
      enabled: [
-       {CredoSnowplow.AssertPatchAfterRenderPatch, [files: %{included: ["test/**/*.exs"]}]},
        {CredoSnowplow.CrossFileHardcodedUniqueValue, [files: %{included: ["test/**/*.exs"]}]},
+       {CredoSnowplow.DdlInAsyncTest, [files: %{included: ["test/**/*.exs"]}]},
        # ... the remaining baseline entries ...
        {Credo.Check.Consistency.ExceptionNames, []},
    ```
@@ -105,7 +105,6 @@ the same list as the baseline. Adjust paths and example settings before running 
 | --- | --- |
 | `ArrayAggWithoutOrder` | Consumers depend on the order of elements in PostgreSQL arrays. |
 | `ConstantAdvisoryLock` | PostgreSQL advisory locks should use distinct keys for unrelated work. |
-| `NoMocks` | Deployed config must avoid `Mock` and `Mox` modules. Include [config files](#config-files) in Credo's scan. |
 | `NoNewMockImport` | The team is phasing out Mock and `:meck`. Exclude existing uses with `files.excluded`. |
 | `NoRandomFactoryValues` | Test factories must produce deterministic values. |
 | `ObanUniqueConflictWithoutPinnedTime` | Tests assert unique job conflicts with Oban Pro's Smart engine. Scope to finite periods. |
@@ -141,17 +140,6 @@ and `seed_function` or omit both. For `NoRawUnboxedRun`, `OnExitDb` and `Sandbox
 `commit_helper_module` and a non-empty `commit_helpers` list together or omit both. Generic
 detection still runs without these pairs. Settings that only customize advice, such as
 `clock_module` in `DirectWallClockRead`, are optional.
-
-### Config files
-
-`CredoSnowplow.NoMocks` reads config files, and Credo's default `files.included` has no `config/`.
-For this check to see anything, set `files:` inside the config map of the project's `.credo.exs`,
-next to `name:` and `checks:` (not inside `checks:` and not next to `configs:`). Add the key when
-the file has none:
-
-```elixir
-files: %{included: ["lib/", "src/", "test/", "web/", "apps/*/lib/", "apps/*/src/", "apps/*/test/", "apps/*/web/", "config/"]}
-```
 
 ## Configure the checks
 

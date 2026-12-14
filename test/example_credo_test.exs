@@ -6,7 +6,6 @@ defmodule CredoSnowplow.ExampleCredoTest do
   @policies [
     CredoSnowplow.ArrayAggWithoutOrder,
     CredoSnowplow.ConstantAdvisoryLock,
-    CredoSnowplow.NoMocks,
     CredoSnowplow.NoNewMockImport,
     CredoSnowplow.NoRandomFactoryValues,
     CredoSnowplow.ObanUniqueConflictWithoutPinnedTime,
@@ -36,10 +35,14 @@ defmodule CredoSnowplow.ExampleCredoTest do
     assert entries == baseline ++ [{ExistingCheck, []}]
   end
 
-  test "leaves confirmation, migration and quarantine policies to consumers", %{extra: extra} do
+  test "retired checks are absent from the package and example configuration", %{extra: extra} do
     retired = [
+      CredoSnowplow.AssertPatchAfterRenderPatch,
       CredoSnowplow.ConfirmFormWithoutBarrier,
+      CredoSnowplow.EmptyOrUnimplementedTest,
+      CredoSnowplow.MoxWithoutVerification,
       CredoSnowplow.NoMigrationTests,
+      CredoSnowplow.NoMocks,
       CredoSnowplow.SkipTagRequiresTicket
     ]
 
