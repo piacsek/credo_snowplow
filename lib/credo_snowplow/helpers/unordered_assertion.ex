@@ -70,13 +70,16 @@ defmodule CredoSnowplow.Helpers.UnorderedAssertion do
 
   defp ordered?({:ok, items}, :listing_result, op), do: ordered?(items, :list, op)
 
-  defp ordered?([_, _ | _] = items, :list, op) do
+  defp ordered?(items, :list, op), do: positional?(items, op)
+  defp ordered?(_, _, _), do: false
+
+  def positional?([_, _ | _] = items, op) do
     # Restrict comparisons to complete lists, excluding [first, second | rest].
     not match?({:|, _, _}, List.last(items)) and
       length(Enum.uniq_by(items, &position(&1, op))) > 1
   end
 
-  defp ordered?(_, _, _), do: false
+  def positional?(_, _), do: false
 
   # A match such as [{:ok, a}, {:ok, b}] binds names in either order.
   defp position(pattern, :=) do

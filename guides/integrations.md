@@ -62,9 +62,11 @@ A **Policy** label marks a choice that depends on your team's conventions or inf
 | [`NoRawUnboxedRun`](flaky-tests.md#commit-outside-the-sandbox-only-through-a-cleanup-helper) | Check direct unboxed writes. Configure commit wrappers to catch their use in async modules too. |
 | [`OnExitDb`](flaky-tests.md#keep-the-database-and-feature-flags-out-of-exit-callbacks) | Check database and flag access after test exit. Only the callback of a recognized commit wrapper is exempt. |
 | [`SeedsInAsyncTest`](flaky-tests.md#keep-full-seeds-out-of-async-tests) | Check seed scripts. Supply `seeds_module` and `seed_function` together to recognize project entry points. |
+| [`ExMachinaAndEctoConsecutiveSequenceValues`](flaky-tests.md#allow-gaps-in-generated-ids) | **Configure** Set `sequence_fields` to catch consecutive values expected from two inserts on the same factory or schema. |
 | [`ExMachinaAndEctoFixedSequenceValue`](flaky-tests.md#never-insert-a-fixed-id-in-an-async-test) | **Configure** Set `sequence_fields` to detect fixed integers that can collide with generated values. |
 | [`ExMachinaAndEctoUniqueValueCollision`](flaky-tests.md#never-reuse-a-literal-unique-value-across-async-files) | **Configure** Set `unique_fields` or `param_map_fields` to find repeated values across concurrent modules and parameter sets. |
 | [`GetOrInsertSharedReferenceRow`](flaky-tests.md#seed-shared-reference-rows-once) | **Configure** Set `catalog_schemas` to the shared reference schemas seeded before the suite. |
+| [`EctoRepoAllOrderAssertion`](flaky-tests.md#order-rows-before-comparing-positions) | **Configure** Set `repo_modules` to flag fixed list positions on visible unordered Ecto queries. |
 | [`OrderByWithoutTieBreaker`](flaky-tests.md#break-ties-when-ordering-by-a-timestamp) | **Policy** Check timestamp ordering where equal values need a stable tie-breaker. |
 
 ## PostgreSQL
