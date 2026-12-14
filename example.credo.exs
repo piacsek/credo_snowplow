@@ -34,6 +34,8 @@
           # {CredoSnowplow.PartialClockStub, [files: %{included: ["test/**/*.exs"]}, clock_mock: Acme.Clock.Mock, clock_callbacks: [utc_now: 0, utc_today: 0]]},
           # Name the mock used to stub your clock.
           # {CredoSnowplow.PassthroughClockStub, [files: %{included: ["test/**/*.exs"]}, clock_mock: Acme.Clock.Mock]},
+          # List shared topics and the event tags carrying IDs.
+          # {CredoSnowplow.PhoenixPubSubUnpinnedEvent, [files: %{included: ["test/**/*.exs"]}, shared_events: %{"exports" => [:exported]}]},
           # List PostgreSQL repos shared across tests.
           # {CredoSnowplow.PostgreSQLSequenceReset, [files: %{included: ["test/**/*.exs"]}, repo_modules: [Acme.Repo]]},
           # List PostgreSQL repos using pooled sandbox connections.
