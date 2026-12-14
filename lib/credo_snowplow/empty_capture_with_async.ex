@@ -6,9 +6,9 @@ defmodule CredoSnowplow.EmptyCaptureWithAsync do
     explanations: [
       check: """
       `capture_log/2`, `with_log/2` and `capture_io(:stderr, ...)` collect output from every
-      process in the VM, not only the test's own. In an `async: true` file, a concurrent test
-      can log or warn during the capture window, so asserting that a capture is empty, or that
-      it holds exactly N lines, fails at random.
+      process in the VM. In an `async: true` module, a concurrent test can log or warn
+      during the capture window. An assertion on the exact text, including an empty string,
+      or the exact line count can fail when that extra output arrives.
 
       Assert the function's return value instead, or match a line that carries the test's own
       id.
@@ -27,17 +27,14 @@ defmodule CredoSnowplow.EmptyCaptureWithAsync do
 
   def run(%SourceFile{} = source_file, params \\ []) do
     issue_meta = IssueMeta.for(source_file, params)
-    ast = SourceFile.ast(source_file)
 
-    if AsyncTestFile.async_true?(ast) do
-      ast
-      |> test_bodies()
-      |> Enum.flat_map(&violation_lines/1)
-      |> Enum.sort()
-      |> Enum.map(&issue(issue_meta, &1))
-    else
-      []
-    end
+    source_file
+    |> SourceFile.ast()
+    |> AsyncTestFile.async_true_module_bodies()
+    |> test_bodies()
+    |> Enum.flat_map(&violation_lines/1)
+    |> Enum.sort()
+    |> Enum.map(&issue(issue_meta, &1))
   end
 
   defp test_bodies(ast) do
@@ -64,7 +61,7 @@ defmodule CredoSnowplow.EmptyCaptureWithAsync do
 
     body
     |> Macro.prewalk([], fn
-      {macro, meta, [expression]} = node, acc when macro in [:assert, :refute] ->
+      {macro, meta, [expression | _message]} = node, acc when macro in [:assert, :refute] ->
         if violation?(macro, expression, vars) do
           {node, [meta[:line] | acc]}
         else
@@ -101,24 +98,24 @@ defmodule CredoSnowplow.EmptyCaptureWithAsync do
     acc
   end
 
-  defp violation?(:assert, {:==, _meta, [left, right]}, vars) do
-    empty_comparison?(left, right, vars) or line_count?(left, vars) or line_count?(right, vars)
+  defp violation?(:assert, {op, _meta, [left, right]}, vars) when op in [:==, :===] do
+    exact_comparison?(left, right, vars) or line_count?(left, vars) or line_count?(right, vars)
   end
 
   defp violation?(:assert, {:=, _meta, [pattern, value]}, vars) when is_list(pattern) do
     split_of_capture?(value, vars)
   end
 
-  defp violation?(:refute, {:!=, _meta, [left, right]}, vars) do
-    empty_comparison?(left, right, vars)
+  defp violation?(:refute, {op, _meta, [left, right]}, vars) when op in [:!=, :!==] do
+    exact_comparison?(left, right, vars)
   end
 
   defp violation?(_macro, _expression, _vars) do
     false
   end
 
-  defp empty_comparison?(left, right, vars) do
-    (right == "" and captured?(left, vars)) or (left == "" and captured?(right, vars))
+  defp exact_comparison?(left, right, vars) do
+    (is_binary(right) and captured?(left, vars)) or (is_binary(left) and captured?(right, vars))
   end
 
   defp line_count?({:length, _meta, [value]}, vars) do
@@ -196,7 +193,7 @@ defmodule CredoSnowplow.EmptyCaptureWithAsync do
       issue_meta,
       line_no: line_no,
       message:
-        "Captured logs and stderr include other tests' output in an async file; assert the return value or a line with the test's own id instead."
+        "Async captures can include output from other tests. Assert the return value or match distinctive text with the test's own id."
     )
   end
 end

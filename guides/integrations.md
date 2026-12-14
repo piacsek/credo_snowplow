@@ -30,7 +30,7 @@ A **Policy** label marks a choice that depends on your team's conventions or inf
 | [`EnvWriteWithoutRestore`](flaky-tests.md#restore-every-environment-write-after-the-test) | Restore application or system settings even when a test fails. |
 | [`PutEnvWithAsync`](flaky-tests.md#never-write-global-state-in-async-files) | Keep `Application.put_env` out of concurrent tests. |
 | [`GlobalStateWithAsync`](flaky-tests.md#never-write-global-state-in-async-files) | Check other global writes. Add project functions to `sync_only` as `{Module, :function, arity}`. |
-| [`GlobalLoggerLevel`](flaky-tests.md#never-change-the-global-log-level) | Avoid changing the log level for every process. |
+| [`GlobalLoggerLevel`](flaky-tests.md#never-change-the-global-log-level) | Avoid VM-wide log level changes and module-level overrides in async tests. |
 | [`MixShellOutsideHelper`](flaky-tests.md#set-the-mix-shell-only-through-a-restoring-helper) | Use a restoring helper for Mix task tests. Scope the check outside its implementation. |
 
 ## Clocks and time control
