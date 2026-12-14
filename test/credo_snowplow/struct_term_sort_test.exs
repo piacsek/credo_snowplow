@@ -3,6 +3,35 @@ defmodule CredoSnowplow.StructTermSortTest do
 
   alias CredoSnowplow.StructTermSort
 
+  test "a custom date field pattern replaces the default for mappers, destructuring and comparators" do
+    issues =
+      """
+      Enum.sort_by(rows, & &1.deadline)
+      Enum.sort_by(rows, fn %{deadline: d} -> {d, 0} end)
+      Enum.sort(rows, &(&1.deadline < &2.deadline))
+      rows |> Enum.map(& &1.deadline) |> Enum.max()
+      Enum.sort_by(rows, & &1.inserted_at)
+      Enum.sort_by(rows, & &1.deadline, Date)
+      """
+      |> to_source_file()
+      |> run_check(StructTermSort, date_field_pattern: ~r/^deadline$/)
+
+    assert Enum.map(issues, & &1.line_no) == [1, 2, 3, 4]
+  end
+
+  test "explicit date transformations still identify dates when a field name is excluded" do
+    issues =
+      """
+      rows |> Enum.map(& &1.inserted_at) |> Enum.map(&DateTime.to_date/1) |> Enum.sort()
+      rows |> Enum.map(& &1.inserted_at) |> Enum.map(&DateTime.to_date/1) |> Enum.sort(Date)
+      rows |> Enum.map(& &1.inserted_at) |> Enum.map(&DateTime.to_unix/1) |> Enum.sort()
+      """
+      |> to_source_file()
+      |> run_check(StructTermSort, date_field_pattern: ~r/^deadline$/)
+
+    assert [%{line_no: 1}] = issues
+  end
+
   test "reports sort_by on a date field with no sorter" do
     assert [issue] =
              """

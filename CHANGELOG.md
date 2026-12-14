@@ -14,6 +14,13 @@ All notable changes to this project are documented in this file. The format foll
   `CredoSnowplow.GetOrInsertSharedReferenceRow`. Keep `catalog_schemas` and supply a non-empty
   list of shared schemas. See the [migration example](README.md#migrating-the-shared-reference-row-check).
 
+### Removed
+
+- **Breaking change.** Remove `ConfirmFormWithoutBarrier`, `NoMigrationTests` and
+  `SkipTagRequiresTicket` from your Credo configuration. See
+  [Retired application policies](README.md#retired-application-policies) to keep any of
+  these checks in your project.
+
 ## [0.1.0] - 2026-12-13
 
 ### Added

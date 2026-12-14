@@ -71,6 +71,39 @@ defmodule CredoSnowplow.ConfigValidationTest do
     assert output =~ "SandboxModeInAsyncTest requires commit_helpers"
   end
 
+  test "rejects invalid thresholds and field patterns before scanning", %{tmp_dir: dir} do
+    {output, status} =
+      credo(dir, [
+        {CredoSnowplow.ShortBarrierTimeout, [min_timeout: 0]},
+        {CredoSnowplow.RefuteShortLiteralMatch,
+         [max_digits: -1, max_word_length: 1.5, max_hex_length: nil, max_id_length: "5"]},
+        {CredoSnowplow.OrderByWithoutTieBreaker, [date_field_pattern: :timestamp]},
+        {CredoSnowplow.StructTermSort, [date_field_pattern: "date"]}
+      ])
+
+    assert status != 0
+
+    for key <- ~w(min_timeout max_digits max_word_length max_hex_length max_id_length) do
+      assert output =~ "#{key} (a positive integer)"
+    end
+
+    assert output =~ "OrderByWithoutTieBreaker requires date_field_pattern"
+    assert output =~ "StructTermSort requires date_field_pattern"
+    refute output =~ "Checking"
+  end
+
+  test "accepts optional thresholds and field regexes", %{tmp_dir: dir} do
+    {output, status} =
+      credo(dir, [
+        {CredoSnowplow.ShortBarrierTimeout, [min_timeout: 1]},
+        {CredoSnowplow.RefuteShortLiteralMatch, [max_word_length: 2]},
+        {CredoSnowplow.OrderByWithoutTieBreaker, [date_field_pattern: ~r/deadline$/]},
+        {CredoSnowplow.StructTermSort, []}
+      ])
+
+    assert status == 0, output
+  end
+
   test "rejects an empty list of custom wrappers", %{tmp_dir: dir} do
     {output, status} = credo(dir, [{NoRawUnboxedRun, [commit_helper_module: Acme.DB, commit_helpers: []]}])
     assert status != 0

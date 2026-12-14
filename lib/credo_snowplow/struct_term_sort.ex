@@ -3,6 +3,7 @@ defmodule CredoSnowplow.StructTermSort do
     base_priority: :high,
     category: :warning,
     exit_status: 3,
+    param_defaults: [date_field_pattern: ~r/(^date$|^date_|_at$|_on$|_date$|_time$)/],
     explanations: [
       check: """
       `Enum.sort_by/2`, `Enum.min_by/2` and `Enum.max_by/2` compare keys by Erlang term
@@ -22,15 +23,16 @@ defmodule CredoSnowplow.StructTermSort do
 
           rows |> Enum.sort_by(& &1.job_id) |> Enum.sort_by(& &1.job_date, Date)
 
-      The check flags calls whose key is a field named like a date (`*_at`, `*_on`,
+      By default, the check flags calls whose key is a field named like a date (`*_at`, `*_on`,
       `*_date`, `*_time`, exactly `date`, or `date_*`), written as `& &1.field`, `fn x -> x.field end`, or
       a tuple that holds one, or bound in the fn head as `fn %{inserted_at: at} -> at end`,
       and that pass no sorter, `:asc`, `:desc`, an operator capture, only an empty
       fallback, or a `fn` or `&(...)` sorter whose body does not call `compare`,
       `before?`, `after?` or `diff` on `Date`, `DateTime`, `NaiveDateTime` or `Time`.
 
-      When a field named like a date holds an integer or a string, disable the check on
-      that line with `# credo:disable-for-next-line CredoSnowplow.StructTermSort`.
+      Set `date_field_pattern` to replace the field name heuristic. A mapper such as
+      `&DateTime.to_date/1` still returns a date regardless of the field name.
+      When a matching field holds an integer or string, disable the check on that line with `# credo:disable-for-next-line CredoSnowplow.StructTermSort`.
 
       It also flags `Enum.sort`, `Enum.min` and `Enum.max` with no module when their
       input is a pipeline that maps such a field, for example
@@ -38,8 +40,13 @@ defmodule CredoSnowplow.StructTermSort do
       `Enum.sort(DateTime)` or `Enum.max(Date, fn -> nil end)` instead.
 
       Guide: https://hexdocs.pm/credo_snowplow/flaky-tests.html#sort-dates-with-their-module
-      """
+      """,
+      params: [
+        date_field_pattern: "Regular expression replacing the default date field name pattern."
+      ]
     ]
+
+  use CredoSnowplow.Helpers.RequiredParams, optional: [date_field_pattern: {:regex, ~r/(_at|deadline)$/}]
 
   @sort_by_family [:sort_by, :min_by, :max_by]
   @value_sort_family [:sort, :min, :max]
@@ -60,92 +67,84 @@ defmodule CredoSnowplow.StructTermSort do
   ]
   @comparison_operators [:<, :>, :<=, :>=]
   @date_compare_functions [:compare, :before?, :after?, :diff]
-  @date_field ~r/(^date$|^date_|_at$|_on$|_date$|_time$)/
 
   def run(%SourceFile{} = source_file, params \\ []) do
     issue_meta = IssueMeta.for(source_file, params)
+    pattern = Params.get(params, :date_field_pattern, __MODULE__)
 
     source_file
     |> SourceFile.ast()
-    |> offending_lines()
+    |> offending_lines(pattern)
     |> Enum.map(&issue(issue_meta, &1))
   end
 
-  defp offending_lines(ast) do
-    {_ast, lines} = Macro.prewalk(ast, [], &collect/2)
+  defp offending_lines(ast, pattern) do
+    {_ast, lines} = Macro.prewalk(ast, [], &collect(&1, &2, pattern))
     lines |> Enum.reverse() |> Enum.uniq()
   end
 
-  defp collect({:|>, meta, [lhs, {{:., _, [{:__aliases__, _, [:Enum]}, fun]}, call_meta, args}]}, acc)
+  defp collect({:|>, meta, [lhs, {{:., _, [{:__aliases__, _, [:Enum]}, fun]}, call_meta, args}]}, acc, pattern)
        when is_list(args) do
-    acc = if offending?(fun, args) or sorts_dates?(fun, args, lhs), do: [call_meta[:line] | acc], else: acc
+    acc =
+      if offending?(fun, args, pattern) or sorts_dates?(fun, args, lhs, pattern),
+        do: [call_meta[:line] | acc],
+        else: acc
+
     {{:|>, meta, [lhs, {:__piped_enum__, call_meta, args}]}, acc}
   end
 
-  defp collect({{:., _, [{:__aliases__, _, [:Enum]}, fun]}, meta, [enumerable | args]} = node, acc) do
-    acc = if offending?(fun, args) or sorts_dates?(fun, args, enumerable), do: [meta[:line] | acc], else: acc
+  defp collect({{:., _, [{:__aliases__, _, [:Enum]}, fun]}, meta, [enumerable | args]} = node, acc, pattern) do
+    acc =
+      if offending?(fun, args, pattern) or sorts_dates?(fun, args, enumerable, pattern),
+        do: [meta[:line] | acc],
+        else: acc
+
     {node, acc}
   end
 
-  defp collect(node, acc) do
+  defp collect(node, acc, _pattern) do
     {node, acc}
   end
 
-  defp offending?(fun, [mapper | sorter]) when fun in @sort_by_family do
-    date_key?(mapper) and not safe_sorter?(sorter)
+  defp offending?(fun, [mapper | sorter], pattern) when fun in @sort_by_family do
+    date_key?(mapper, pattern) and not safe_sorter?(sorter)
   end
 
-  defp offending?(:sort, [comparator]) do
-    date_comparator?(comparator)
+  defp offending?(:sort, [comparator], pattern) do
+    date_comparator?(comparator, pattern)
   end
 
-  defp offending?(_fun, _args) do
+  defp offending?(_fun, _args, _pattern) do
     false
   end
 
-  defp sorts_dates?(fun, args, enumerable) when fun in @value_sort_family do
-    not safe_sorter?(args) and date_list?(enumerable)
+  defp sorts_dates?(fun, args, enumerable, pattern) when fun in @value_sort_family do
+    not safe_sorter?(args) and date_list?(enumerable, pattern)
   end
 
-  defp sorts_dates?(_fun, _args, _enumerable) do
+  defp sorts_dates?(_fun, _args, _enumerable, _pattern) do
     false
   end
 
-  defp date_list?({:|>, _, [inner, {{:., _, [{:__aliases__, _, [:Enum]}, :map]}, _, [mapper]}]}) do
-    date_key?(mapper) or (date_preserving?(mapper) and date_list?(inner))
+  defp date_list?({:|>, _, [_inner, {{:., _, [{:__aliases__, _, [:Enum]}, :map]}, _, [mapper]}]}, pattern) do
+    date_key?(mapper, pattern)
   end
 
-  defp date_list?({:|>, _, [inner, {{:., _, [{:__aliases__, _, [:Enum]}, fun]}, _, _args}]})
+  defp date_list?({:|>, _, [inner, {{:., _, [{:__aliases__, _, [:Enum]}, fun]}, _, _args}]}, pattern)
        when fun in @order_preserving_stages do
-    date_list?(inner)
+    date_list?(inner, pattern)
   end
 
-  defp date_list?({{:., _, [{:__aliases__, _, [:Enum]}, :map]}, _, [inner, mapper]}) do
-    date_key?(mapper) or (date_preserving?(mapper) and date_list?(inner))
+  defp date_list?({{:., _, [{:__aliases__, _, [:Enum]}, :map]}, _, [_inner, mapper]}, pattern) do
+    date_key?(mapper, pattern)
   end
 
-  defp date_list?({{:., _, [{:__aliases__, _, [:Enum]}, fun]}, _, [inner | _args]})
+  defp date_list?({{:., _, [{:__aliases__, _, [:Enum]}, fun]}, _, [inner | _args]}, pattern)
        when fun in @order_preserving_stages do
-    date_list?(inner)
+    date_list?(inner, pattern)
   end
 
-  defp date_list?(_enumerable) do
-    false
-  end
-
-  defp date_preserving?({:&, _, [{:/, _, [call, _arity]}]}) do
-    date_module_call?(call)
-  end
-
-  defp date_preserving?({:&, _, [call]}) do
-    date_module_call?(call)
-  end
-
-  defp date_preserving?({:fn, _, [{:->, _, [[_arg], call]}]}) do
-    date_module_call?(call)
-  end
-
-  defp date_preserving?(_mapper) do
+  defp date_list?(_enumerable, _pattern) do
     false
   end
 
@@ -157,40 +156,44 @@ defmodule CredoSnowplow.StructTermSort do
     false
   end
 
-  defp date_key?({:&, _, [body]}) do
-    date_term?(body)
+  defp date_key?({:&, _, [{:/, _, [call, _arity]}]}, _pattern) do
+    date_module_call?(call)
   end
 
-  defp date_key?({:fn, _, [{:->, _, [[arg], body]}]}) do
-    date_term?(body) or Enum.any?(date_bound_vars(arg), &uses_var?(body, &1))
+  defp date_key?({:&, _, [body]}, pattern) do
+    date_term?(body, pattern)
   end
 
-  defp date_key?(_mapper) do
+  defp date_key?({:fn, _, [{:->, _, [[arg], body]}]}, pattern) do
+    date_term?(body, pattern) or Enum.any?(date_bound_vars(arg, pattern), &uses_var?(body, &1))
+  end
+
+  defp date_key?(_mapper, _pattern) do
     false
   end
 
-  defp date_bound_vars({:=, _, patterns}) do
-    Enum.flat_map(patterns, &date_bound_vars/1)
+  defp date_bound_vars({:=, _, patterns}, pattern) do
+    Enum.flat_map(patterns, &date_bound_vars(&1, pattern))
   end
 
-  defp date_bound_vars({:%, _, [_struct, map]}) do
-    date_bound_vars(map)
+  defp date_bound_vars({:%, _, [_struct, map]}, pattern) do
+    date_bound_vars(map, pattern)
   end
 
-  defp date_bound_vars({:%{}, _, pairs}) do
-    Enum.flat_map(pairs, &date_pair_vars/1)
+  defp date_bound_vars({:%{}, _, pairs}, pattern) do
+    Enum.flat_map(pairs, &date_pair_vars(&1, pattern))
   end
 
-  defp date_bound_vars(_pattern) do
+  defp date_bound_vars(_binding, _pattern) do
     []
   end
 
-  defp date_pair_vars({key, {name, _, context}}) when is_atom(key) and is_atom(name) and is_atom(context) do
-    if Regex.match?(@date_field, Atom.to_string(key)), do: [name], else: []
+  defp date_pair_vars({key, {name, _, context}}, pattern) when is_atom(key) and is_atom(name) and is_atom(context) do
+    if Regex.match?(pattern, Atom.to_string(key)), do: [name], else: []
   end
 
-  defp date_pair_vars({_key, value}) do
-    date_bound_vars(value)
+  defp date_pair_vars({_key, value}, pattern) do
+    date_bound_vars(value, pattern)
   end
 
   defp uses_var?({name, _, context}, name) when is_atom(context) do
@@ -209,27 +212,27 @@ defmodule CredoSnowplow.StructTermSort do
     false
   end
 
-  defp date_term?({:{}, _, elements}) do
-    Enum.any?(elements, &date_field?/1)
+  defp date_term?({:{}, _, elements}, pattern) do
+    Enum.any?(elements, &date_field?(&1, pattern))
   end
 
-  defp date_term?({left, right}) do
-    date_field?(left) or date_field?(right)
+  defp date_term?({left, right}, pattern) do
+    date_field?(left, pattern) or date_field?(right, pattern)
   end
 
-  defp date_term?(term) do
-    date_field?(term)
+  defp date_term?(term, pattern) do
+    date_field?(term, pattern) or date_module_call?(term)
   end
 
-  defp date_field?({{:., _, [{:__aliases__, _, _}, _name]}, _meta, []}) do
+  defp date_field?({{:., _, [{:__aliases__, _, _}, _name]}, _meta, []}, _pattern) do
     false
   end
 
-  defp date_field?({{:., _, [_receiver, name]}, meta, []}) when is_atom(name) do
-    Keyword.get(meta, :no_parens, false) and Regex.match?(@date_field, Atom.to_string(name))
+  defp date_field?({{:., _, [_receiver, name]}, meta, []}, pattern) when is_atom(name) do
+    Keyword.get(meta, :no_parens, false) and Regex.match?(pattern, Atom.to_string(name))
   end
 
-  defp date_field?(_term) do
+  defp date_field?(_term, _pattern) do
     false
   end
 
@@ -276,16 +279,16 @@ defmodule CredoSnowplow.StructTermSort do
     found?
   end
 
-  defp date_comparator?({:&, _, [{operator, _, [left, right]}]}) when operator in @comparison_operators do
-    date_field?(left) or date_field?(right)
+  defp date_comparator?({:&, _, [{operator, _, [left, right]}]}, pattern) when operator in @comparison_operators do
+    date_field?(left, pattern) or date_field?(right, pattern)
   end
 
-  defp date_comparator?({:fn, _, [{:->, _, [[_a, _b], {operator, _, [left, right]}]}]})
+  defp date_comparator?({:fn, _, [{:->, _, [[_a, _b], {operator, _, [left, right]}]}]}, pattern)
        when operator in @comparison_operators do
-    date_field?(left) or date_field?(right)
+    date_field?(left, pattern) or date_field?(right, pattern)
   end
 
-  defp date_comparator?(_comparator) do
+  defp date_comparator?(_comparator, _pattern) do
     false
   end
 
