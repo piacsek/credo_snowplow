@@ -17,6 +17,8 @@ jobs:
     name: test (Elixir ${{ matrix.elixir || 'from .tool-versions' }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      MIX_ENV: test
     strategy:
       fail-fast: false
       matrix:
