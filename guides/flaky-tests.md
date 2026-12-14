@@ -394,7 +394,8 @@ The second insert waits on the unique index until the first test's transaction e
 even if they share a file. On Elixir 1.18 and later, a single test can run concurrently
 with itself under different parameter sets.
 
-`CredoSnowplow.CrossFileHardcodedUniqueValue` checks repeated literal IDs out of the box.
+`CredoSnowplow.ExMachinaAndEctoUniqueValueCollision` compares integer and string literals
+only for configured fields. List primary keys explicitly, just like other unique fields.
 It recognizes explicit `async: true` and multiple parameter sets in a literal list such as
 `parameterize: [%{lang: :en}, %{lang: :fr}]`. An explicit shared literal `group:` serializes
 modules and parameter sets. Ordinary tests in the same module also run serially.
@@ -420,10 +421,13 @@ user = insert(:user, email: "user#{System.unique_integer([:positive])}@example.c
 
 **Symptom.** Same as above, on the primary key.
 
-**Cause.** Two async tests insert a row with the same fixed id, and the second waits for the first.
+**Cause.** One test inserts a fixed id that a database sequence gives to another test.
+Whether they collide depends on the sequence position and test timing.
 
-**Rule.** An async test lets the database assign ids. `CredoSnowplow.HardcodedIdInsertInAsyncTest`
-also checks literal lists of maps or keyword rows in `Repo.insert_all`.
+**Rule.** An async test lets the database assign ids. `CredoSnowplow.ExMachinaAndEctoFixedSequenceValue`
+checks fixed non-negative integers in ExMachina-style inserts, Ecto struct inserts and
+literal rows in `Repo.insert_all`. For the example below, set `sequence_fields: %{"plan" => [:id]}`
+if the database generates plan IDs with a non-negative integer sequence.
 
 Bad:
 

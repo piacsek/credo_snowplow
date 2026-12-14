@@ -8,6 +8,14 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- Renamed `CrossFileHardcodedUniqueValue` to `ExMachinaAndEctoUniqueValueCollision`.
+  It now covers concurrent modules in one file and concurrent parameter sets.
+  Configure `unique_fields` or `param_map_fields`. List `:id` explicitly for each relevant
+  owner, including those previously listed in `string_id_owners`. Remove that option.
+- Renamed `HardcodedIdInsertInAsyncTest` to `ExMachinaAndEctoFixedSequenceValue`.
+  Configure `sequence_fields` for columns backed by non-negative integer sequences.
+  Both checks are now opt-in. See the [configuration examples](README.md#unique-fields).
+
 - Consolidated seven clock checks into [four](README.md#clock-checks).
 - Project modules, helper names and database uniqueness mappings now require
   [explicit configuration](README.md#configure-the-checks).

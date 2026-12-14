@@ -1,7 +1,7 @@
-defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
+defmodule CredoSnowplow.ExMachinaAndEctoUniqueValueCollisionTest do
   use Credo.Test.Case, async: true
 
-  alias CredoSnowplow.CrossFileHardcodedUniqueValue
+  alias CredoSnowplow.ExMachinaAndEctoUniqueValueCollision
 
   @scoped [
     unique_fields: %{"store" => [:code], "warehouse" => [:code]},
@@ -27,7 +27,6 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
       """)
 
     files = [{"test/a_test.exs", source}, {"test/b_test.exs", source}]
-    refute_issues(run_on(files, []))
     refute_issues(run_on(files, unique_fields: %{"users" => [:email]}))
   end
 
@@ -39,10 +38,10 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
       ])
 
     assert [first, second] = Enum.sort_by(issues, & &1.filename)
-    assert first.check == CrossFileHardcodedUniqueValue
+    assert first.check == ExMachinaAndEctoUniqueValueCollision
     assert first.filename == "test/a_test.exs"
     assert first.line_no == 5
-    assert second.check == CrossFileHardcodedUniqueValue
+    assert second.check == ExMachinaAndEctoUniqueValueCollision
     assert second.filename == "test/b_test.exs"
     assert first.message =~ "alice@example.com"
     assert first.message =~ "test/b_test.exs"
@@ -69,12 +68,15 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
     assert [_, _] = issues
   end
 
-  test "matches integer IDs in bulk and ordinary inserts without configuration" do
+  test "matches integer IDs in bulk and ordinary inserts with an explicit id field" do
     assert [_, _] =
-             run_on([
-               {"test/a_test.exs", async_file("Repo.insert_all(MyApp.User, [[id: -5]])")},
-               {"test/b_test.exs", async_file("Repo.insert!(%User{id: -5})")}
-             ])
+             run_on(
+               [
+                 {"test/a_test.exs", async_file("Repo.insert_all(MyApp.User, [[id: -5]])")},
+                 {"test/b_test.exs", async_file("Repo.insert!(%User{id: -5})")}
+               ],
+               unique_fields: %{"user" => [:id]}
+             )
   end
 
   test "ignores unrelated tables, unconfigured fields, query sources and dynamic destinations" do
@@ -105,7 +107,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
     end
     """
 
-    issues = run_on_users([{"test/users_test.exs", source}])
+    issues = run_on([{"test/users_test.exs", source}], unique_fields: %{"user" => [:email]})
     assert [first, second] = Enum.sort_by(issues, & &1.line_no)
     assert first.line_no == 3
     assert first.message =~ "UpdateTest"
@@ -143,9 +145,9 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
     second = String.replace(first, "SomeTest", "SecondTest")
     third = String.replace(first, ":users", ":accounts")
     files = [{"test/a.exs", first}, {"test/b.exs", second}]
-    refute_issues(run_on(files))
+    refute_issues(run_on(files, unique_fields: %{"user" => [:id]}))
 
-    issues = run_on([{"test/c.exs", third} | files])
+    issues = run_on([{"test/c.exs", third} | files], unique_fields: %{"user" => [:id]})
     assert [a, b, c] = Enum.sort_by(issues, & &1.filename)
     refute a.message =~ "test/b.exs"
     refute b.message =~ "test/a.exs"
@@ -177,7 +179,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
           "async: true, parameterize: @params"
         ] do
       source = async_file("insert(:user, id: -1)") |> String.replace("async: true", opts)
-      refute_issues(run_on([{"test/users_test.exs", source}]))
+      refute_issues(run_on([{"test/users_test.exs", source}], unique_fields: %{"user" => [:id]}))
     end
   end
 
@@ -292,10 +294,13 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
 
   test "does not report a param map key by default" do
     refute_issues(
-      run_on([
-        {"test/a_test.exs", async_file("Customers.create(%{external_id: \"ext-1234\"})")},
-        {"test/b_test.exs", async_file(~s[perform(%{"external_id" => "ext-1234"})])}
-      ])
+      run_on(
+        [
+          {"test/a_test.exs", async_file("Customers.create(%{external_id: \"ext-1234\"})")},
+          {"test/b_test.exs", async_file(~s[perform(%{"external_id" => "ext-1234"})])}
+        ],
+        @users
+      )
     )
   end
 
@@ -325,34 +330,46 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
     uuid_insert = "insert(:team, id: \"00000000-0000-0000-0000-000000000003\")"
 
     assert [_first, _second] =
-             run_on([
-               {"test/a_test.exs", async_file(uuid_insert)},
-               {"test/b_test.exs", async_file(uuid_insert)}
-             ])
+             run_on(
+               [
+                 {"test/a_test.exs", async_file(uuid_insert)},
+                 {"test/b_test.exs", async_file(uuid_insert)}
+               ],
+               unique_fields: %{"team" => [:id]}
+             )
   end
 
   test "reports a negative integer id inserted by two async files" do
     assert [_first, _second] =
-             run_on([
-               {"test/a_test.exs", async_file("insert(:post, id: -1)")},
-               {"test/b_test.exs", async_file("insert(:post, id: -1)")}
-             ])
+             run_on(
+               [
+                 {"test/a_test.exs", async_file("insert(:post, id: -1)")},
+                 {"test/b_test.exs", async_file("insert(:post, id: -1)")}
+               ],
+               unique_fields: %{"post" => [:id]}
+             )
   end
 
   test "reports a negative integer id in a struct passed to Repo.insert" do
     assert [_first, _second] =
-             run_on([
-               {"test/a_test.exs", async_file("Repo.insert!(%MyApp.Post{id: -7})")},
-               {"test/b_test.exs", async_file("insert(:post, id: -7)")}
-             ])
+             run_on(
+               [
+                 {"test/a_test.exs", async_file("Repo.insert!(%MyApp.Post{id: -7})")},
+                 {"test/b_test.exs", async_file("insert(:post, id: -7)")}
+               ],
+               unique_fields: %{"post" => [:id]}
+             )
   end
 
   test "does not report different negative integer ids across files" do
     refute_issues(
-      run_on([
-        {"test/a_test.exs", async_file("insert(:post, id: -1)")},
-        {"test/b_test.exs", async_file("insert(:post, id: -2)")}
-      ])
+      run_on(
+        [
+          {"test/a_test.exs", async_file("insert(:post, id: -1)")},
+          {"test/b_test.exs", async_file("insert(:post, id: -2)")}
+        ],
+        unique_fields: %{"post" => [:id]}
+      )
     )
   end
 
@@ -582,26 +599,26 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
                  {"test/a_test.exs", async_file("insert(:account, id: \"acct-1\")")},
                  {"test/b_test.exs", async_file("insert(:account, id: \"acct-1\")")}
                ],
-               string_id_owners: ["account"]
+               unique_fields: %{"account" => [:id]}
              )
   end
 
-  test "does not report a string account id by default" do
-    refute_issues(
-      run_on([
-        {"test/a_test.exs", async_file("insert(:account, id: \"acct-1\")")},
-        {"test/b_test.exs", async_file("insert(:account, id: \"acct-1\")")}
-      ])
-    )
+  test "id values count only when the owner lists id as unique" do
+    for value <- [5, -5, "acct-1", "abcdefghijklmnop", "00000000-0000-0000-0000-000000000003"] do
+      source = async_file("insert(:account, id: #{inspect(value)})")
+      files = [{"test/a.exs", source}, {"test/b.exs", source}]
+      refute_issues(run_on(files, unique_fields: %{"account" => [:code]}))
+      assert [_, _] = run_on(files, unique_fields: %{"account" => [:id]})
+    end
   end
 
-  test "does not report a non UUID string id on another factory" do
-    refute_issues(
-      run_on([
-        {"test/a_test.exs", async_file("insert(:team, id: \"acct-1\")")},
-        {"test/b_test.exs", async_file("insert(:team, id: \"acct-1\")")}
-      ])
-    )
+  test "keeps integer and string literals distinct within a scope" do
+    files = [
+      {"test/a.exs", async_file("insert(:store, code: 123)")},
+      {"test/b.exs", async_file(~s[insert(:store, code: "123")])}
+    ]
+
+    refute_issues(run_on(files, @stores))
   end
 
   test "reports a store code in the same country across files" do
@@ -621,10 +638,13 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
     store = ~s[insert(:store, code: "S-1", address: build(:address, country: "PT"))]
 
     refute_issues(
-      run_on([
-        {"test/a_test.exs", async_file(store)},
-        {"test/b_test.exs", async_file(store)}
-      ])
+      run_on(
+        [
+          {"test/a_test.exs", async_file(store)},
+          {"test/b_test.exs", async_file(store)}
+        ],
+        @users
+      )
     )
   end
 
@@ -743,7 +763,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
     end
   end
 
-  describe "with configured string id owners" do
+  describe "with configured id fields" do
     test "reports a string id on a configured owner" do
       assert [_first, _second] =
                run_on(
@@ -751,7 +771,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
                    {"test/a_test.exs", async_file("insert(:team, id: \"team-1\")")},
                    {"test/b_test.exs", async_file("insert(:team, id: \"team-1\")")}
                  ],
-                 string_id_owners: ["team"]
+                 unique_fields: %{"team" => [:id]}
                )
     end
 
@@ -762,7 +782,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
             {"test/a_test.exs", async_file("insert(:account, id: \"acct-1\")")},
             {"test/b_test.exs", async_file("insert(:account, id: \"acct-1\")")}
           ],
-          string_id_owners: ["team"]
+          unique_fields: %{"team" => [:id]}
         )
       )
     end
@@ -812,10 +832,10 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
 
   defp run_on_users(files), do: run_on(files, @users)
 
-  defp run_on(files, params \\ []) do
+  defp run_on(files, params) do
     files
     |> Enum.map(fn {filename, source} -> to_source_file(source, filename) end)
-    |> run_check(CrossFileHardcodedUniqueValue, params)
+    |> run_check(ExMachinaAndEctoUniqueValueCollision, params)
   end
 
   defp async_file(body) do

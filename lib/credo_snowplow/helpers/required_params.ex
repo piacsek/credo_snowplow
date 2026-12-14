@@ -89,6 +89,18 @@ defmodule CredoSnowplow.Helpers.RequiredParams do
     Regex.match?(~r/\A[a-z_][a-zA-Z_0-9]*[?!]?\z/, Atom.to_string(name))
   end
 
+  defp valid?(:field_map, owners) when is_map(owners) and map_size(owners) > 0 do
+    Enum.all?(owners, fn {owner, fields} ->
+      valid?(:string, owner) and match?([_ | _], fields) and valid_list?(:field, fields)
+    end)
+  end
+
+  defp valid?(:field, field) when is_atom(field) and field not in [nil, true, false],
+    do: valid?(:string, Atom.to_string(field))
+
+  defp valid?(:string_list, [_ | _] = keys), do: valid_list?(:string, keys)
+  defp valid?(:string, value), do: is_binary(value) and String.trim(value) != ""
+
   defp valid?(:positive_integer, value), do: is_integer(value) and value > 0
   defp valid?(:regex, value), do: is_struct(value, Regex)
   defp valid?(_type, _value), do: false
@@ -101,6 +113,8 @@ defmodule CredoSnowplow.Helpers.RequiredParams do
   defp description(:function_list), do: "a non-empty list of function name atoms"
   defp description(:module_list), do: "a non-empty list of Elixir modules"
   defp description(:positive_integer), do: "a positive integer"
+  defp description(:field_map), do: "a non-empty map of owner strings to non-empty lists of field atoms"
+  defp description(:string_list), do: "a non-empty list of non-blank strings"
   defp description(:regex), do: "a regular expression"
   defp description(:module), do: "an Elixir module"
   defp description(:function), do: "a function name atom"

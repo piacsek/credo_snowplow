@@ -1,4 +1,4 @@
-defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
+defmodule CredoSnowplow.ExMachinaAndEctoUniqueValueCollision do
   use Credo.Check,
     run_on_all: true,
     base_priority: :high,
@@ -8,7 +8,6 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
       owner_tables: %{},
       unique_fields: %{},
       param_map_fields: [],
-      string_id_owners: [],
       scoped_unique_fields: %{}
     ],
     explanations: [
@@ -23,11 +22,12 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
       Modules with the same explicit literal group run serially, as do tests
       inside one ordinary module. The check compares configured unique columns
       on the same table across concurrent executions. It recognizes inserts
-      through any factory (`insert`, `insert_list`, `params_for` and friends), a `build` that
+      through ExMachina-style calls (`insert`, `insert_list`, `params_for` and friends), a `build` that
       reaches an insert in the same test body, a struct passed to `Repo.insert`, literal
       rows passed to `Repo.insert_all`, or a param map.
-      Any UUID or integer id counts too (a negative id as well: it avoids the sequence,
-      not another test). Let the factory sequence generate the value, interpolate
+      Configure every unique field, including `:id`, or supply `param_map_fields`.
+      Calls are matched by name and arguments without resolving imports or modules.
+      Let the factory sequence generate the value, interpolate
       `System.unique_integer([:positive])` or `Ecto.UUID.generate()`, or give each execution
       its own value.
 
@@ -42,8 +42,6 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
             "factories for one table share their unique values. Unmapped names stand for themselves.",
         unique_fields: "Maps a table or factory name to its unique columns.",
         param_map_fields: "Unique keys reported in any atom or string keyed map literal, wherever it appears.",
-        string_id_owners:
-          "Tables or factories whose `id` is a string, so any string id counts. Elsewhere only UUIDs and integers do.",
         scoped_unique_fields:
           "Unique columns that are unique only within a scope, as " <>
             "`%{{owner, field} => {association, scope_field, default}}`. The scope value is read from " <>
@@ -54,6 +52,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
 
   alias Credo.Execution.ExecutionIssues
   alias CredoSnowplow.Helpers.AsyncTestFile
+  alias CredoSnowplow.Helpers.InsertOwner
 
   @insert_factory_calls [:insert, :insert!, :insert_list]
   @build_calls [:build, :build_list]
@@ -61,7 +60,6 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
   @list_calls [:insert_list, :build_list]
   @repo_insert_calls [:insert, :insert!, :insert_or_update, :insert_or_update!]
   @insert_calls Enum.uniq(@insert_factory_calls ++ @repo_insert_calls)
-  @uuid ~r/\A[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}\z/
 
   @impl true
   def run_on_all_source_files(exec, source_files, params) do
@@ -85,6 +83,11 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
     :ok
   end
 
+  defoverridable run_on_all_source_files: 3
+
+  use CredoSnowplow.Helpers.RequiredParams,
+    one_of: [unique_fields: {:field_map, %{"user" => [:email]}}, param_map_fields: {:string_list, ["external_id"]}]
+
   defp concurrent_sites(sites, context) do
     for {_, peer, file, line} <- sites, AsyncTestFile.concurrent?(context, peer) do
       if context.id == peer.id do
@@ -96,15 +99,20 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
   end
 
   defp issue({owner, field, value}, context, file, line, peers, params) do
+    {trigger, display} = issue_value(value)
+
     format_issue(IssueMeta.for(file, params),
       line_no: line,
-      trigger: value,
+      trigger: trigger,
       message:
-        "#{context.name} inserts #{field}: #{inspect(value)} for #{format_owner(owner)}. " <>
+        "#{context.name} inserts #{field}: #{inspect(display)} for #{format_owner(owner)}. " <>
           "This can cause unique index contention with #{Enum.join(Enum.sort(peers), ", ")}. " <>
           "Generate a distinct value per test execution."
     )
   end
+
+  defp issue_value({scope, value}), do: {value, "#{scope}/#{value}"}
+  defp issue_value(value), do: {value, value}
 
   defp format_owner({:map, _}) do
     "a param map"
@@ -119,7 +127,6 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
       owner_tables: Params.get(params, :owner_tables, __MODULE__),
       unique_fields: Params.get(params, :unique_fields, __MODULE__),
       param_map_fields: Params.get(params, :param_map_fields, __MODULE__),
-      string_id_owners: Params.get(params, :string_id_owners, __MODULE__),
       scoped_unique_fields: Params.get(params, :scoped_unique_fields, __MODULE__)
     }
   end
@@ -280,14 +287,14 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
 
   defp call_occurrences(name, [{:%, _, [struct_alias, {:%{}, _, fields}]} | _], meta, attributes, config)
        when name in @repo_insert_calls do
-    case struct_owner(struct_alias) do
+    case InsertOwner.schema(struct_alias) do
       nil -> []
       owner -> fields_occurrences(owner, fields, meta, attributes, config)
     end
   end
 
   defp call_occurrences(:insert_all, [destination, rows | _], meta, attributes, config) when is_list(rows) do
-    case bulk_owner(destination) do
+    case InsertOwner.bulk(destination) do
       nil -> []
       owner -> Enum.flat_map(rows, &attrs_occurrences(owner, &1, meta, attributes, config))
     end
@@ -333,14 +340,12 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
   end
 
   defp fields_occurrences(factory, fields, meta, attributes, config) do
-    name = to_string(factory)
-    owner = Map.get(config.owner_tables, name, name)
+    owner = InsertOwner.resolve(factory, config.owner_tables)
 
     Enum.flat_map(fields, fn
       {field, value} when is_atom(field) ->
-        with true <- unique_field?(owner, field, config),
+        with true <- field in Map.get(config.unique_fields, owner, []),
              {:ok, literal} <- literal(value, attributes),
-             true <- unique_value?(owner, field, literal, config),
              {:ok, key_value} <- key_value(owner, field, literal, fields, attributes, config) do
           [{{owner, field, key_value}, meta[:line]}]
         else
@@ -352,38 +357,6 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
     end)
   end
 
-  defp unique_field?(_owner, :id, _config) do
-    true
-  end
-
-  defp unique_field?(owner, field, config) do
-    field in Map.get(config.unique_fields, owner, [])
-  end
-
-  defp unique_value?(owner, :id, value, config) do
-    if owner in config.string_id_owners do
-      is_binary(value)
-    else
-      is_integer(value) or uuid?(value)
-    end
-  end
-
-  defp unique_value?(_owner, _field, value, _config) do
-    is_binary(value)
-  end
-
-  defp uuid?(<<_::128>>) do
-    true
-  end
-
-  defp uuid?(value) when is_binary(value) do
-    Regex.match?(@uuid, value)
-  end
-
-  defp uuid?(_value) do
-    false
-  end
-
   defp key_value(owner, field, literal, fields, attributes, config) do
     case Map.fetch(config.scoped_unique_fields, {owner, field}) do
       {:ok, scope} -> scoped_key_value(scope, literal, fields, attributes)
@@ -393,7 +366,7 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
 
   defp scoped_key_value({association, _scope_field, _default} = scope, literal, fields, attributes) do
     case scope_value(Keyword.get(fields, association, :default), scope, attributes) do
-      {:ok, scope_value} -> {:ok, "#{scope_value}/#{literal}"}
+      {:ok, scope_value} -> {:ok, {scope_value, literal}}
       :error -> :error
     end
   end
@@ -462,20 +435,5 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
         {node, acc}
     end)
     |> elem(1)
-  end
-
-  defp bulk_owner({table, _schema}) when is_binary(table), do: table
-  defp bulk_owner(table) when is_binary(table), do: table
-  defp bulk_owner(schema), do: struct_owner(schema)
-
-  defp struct_owner({:__aliases__, _, segments}) do
-    segments
-    |> List.last()
-    |> Atom.to_string()
-    |> Macro.underscore()
-  end
-
-  defp struct_owner(_struct_alias) do
-    nil
   end
 end

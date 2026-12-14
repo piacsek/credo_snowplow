@@ -2,6 +2,8 @@ defmodule CredoSnowplow.ConfigValidationTest do
   use ExUnit.Case, async: true
 
   alias CredoSnowplow.DirectWallClockRead
+  alias CredoSnowplow.ExMachinaAndEctoFixedSequenceValue
+  alias CredoSnowplow.ExMachinaAndEctoUniqueValueCollision
   alias CredoSnowplow.GetOrInsertSharedReferenceRow
   alias CredoSnowplow.MixedFrozenAndWallClock
   alias CredoSnowplow.NoRawUnboxedRun
@@ -11,6 +13,29 @@ defmodule CredoSnowplow.ConfigValidationTest do
   alias CredoSnowplow.SeedsInAsyncTest
 
   @moduletag :tmp_dir
+
+  test "insert checks require explicit fields even without the plugin", %{tmp_dir: dir} do
+    for plugins <- [[], [{CredoSnowplow.Plugin, []}]] do
+      {output, status} =
+        credo(dir, [{ExMachinaAndEctoFixedSequenceValue, []}, {ExMachinaAndEctoUniqueValueCollision, []}], plugins)
+
+      assert status != 0
+      assert output =~ "sequence_fields"
+      assert output =~ "unique_fields"
+      assert output =~ "param_map_fields"
+    end
+  end
+
+  test "insert checks reject malformed field lists", %{tmp_dir: dir} do
+    {output, status} =
+      credo(dir, [
+        {ExMachinaAndEctoFixedSequenceValue, [sequence_fields: %{"user" => []}]},
+        {ExMachinaAndEctoUniqueValueCollision, [unique_fields: %{"user" => ["email"]}, param_map_fields: [" "]]}
+      ])
+
+    assert status != 0
+    for key <- ~w(sequence_fields unique_fields param_map_fields), do: assert(output =~ key)
+  end
 
   test "fails before scanning and reports all missing arguments once, even without matching files", %{tmp_dir: dir} do
     {output, status} =

@@ -1,16 +1,39 @@
-defmodule CredoSnowplow.HardcodedIdInsertInAsyncTestTest do
+defmodule CredoSnowplow.ExMachinaAndEctoFixedSequenceValueTest do
   use Credo.Test.Case, async: true
 
-  alias CredoSnowplow.HardcodedIdInsertInAsyncTest
+  alias CredoSnowplow.ExMachinaAndEctoFixedSequenceValue
+
+  @params [sequence_fields: %{"user" => [:id], "users" => [:id], "account" => [:id], "post" => [:id]}]
+
+  test "only checks configured sequence fields on the matching owner" do
+    source = """
+    insert(:user, id: 1)
+    insert(:post, number: 2)
+    Repo.insert!(%User{number: 3})
+    Repo.insert_all({"users", User}, [%{number: 4}])
+    insert(:post, author: build(:user, number: 5))
+    """
+
+    issues =
+      source
+      |> async_file()
+      |> to_source_file()
+      |> run_check(ExMachinaAndEctoFixedSequenceValue,
+        owner_tables: %{"user" => "users"},
+        sequence_fields: %{"users" => [:number]}
+      )
+
+    assert Enum.map(issues, & &1.line_no) == [7, 8, 9]
+  end
 
   test "reports a positive integer id passed to insert in an async file" do
     assert [issue] =
              "insert(:user, id: 123_456)"
              |> async_file()
              |> to_source_file()
-             |> run_check(HardcodedIdInsertInAsyncTest)
+             |> run_check(ExMachinaAndEctoFixedSequenceValue, @params)
 
-    assert issue.check == HardcodedIdInsertInAsyncTest
+    assert issue.check == ExMachinaAndEctoFixedSequenceValue
     assert issue.category == :warning
     assert issue.line_no == 5
   end
@@ -20,7 +43,7 @@ defmodule CredoSnowplow.HardcodedIdInsertInAsyncTestTest do
              "insert!(:account, id: 0)"
              |> async_file()
              |> to_source_file()
-             |> run_check(HardcodedIdInsertInAsyncTest)
+             |> run_check(ExMachinaAndEctoFixedSequenceValue, @params)
   end
 
   test "reports an id in a map passed to insert_list" do
@@ -28,7 +51,7 @@ defmodule CredoSnowplow.HardcodedIdInsertInAsyncTestTest do
              "insert_list(2, :post, %{id: 1})"
              |> async_file()
              |> to_source_file()
-             |> run_check(HardcodedIdInsertInAsyncTest)
+             |> run_check(ExMachinaAndEctoFixedSequenceValue, @params)
   end
 
   test "reports an id in a struct passed to Repo.insert!" do
@@ -36,7 +59,7 @@ defmodule CredoSnowplow.HardcodedIdInsertInAsyncTestTest do
              "Repo.insert!(%MyApp.User{id: 789})"
              |> async_file()
              |> to_source_file()
-             |> run_check(HardcodedIdInsertInAsyncTest)
+             |> run_check(ExMachinaAndEctoFixedSequenceValue, @params)
   end
 
   test "reports each insert_all with a literal nonnegative id once" do
@@ -47,7 +70,7 @@ defmodule CredoSnowplow.HardcodedIdInsertInAsyncTestTest do
       """
       |> async_file()
       |> to_source_file()
-      |> run_check(HardcodedIdInsertInAsyncTest)
+      |> run_check(ExMachinaAndEctoFixedSequenceValue, @params)
 
     assert Enum.map(issues, & &1.line_no) == [5, 6]
   end
@@ -60,7 +83,7 @@ defmodule CredoSnowplow.HardcodedIdInsertInAsyncTestTest do
     """
     |> async_file()
     |> to_source_file()
-    |> run_check(HardcodedIdInsertInAsyncTest)
+    |> run_check(ExMachinaAndEctoFixedSequenceValue, @params)
     |> refute_issues()
   end
 
@@ -72,7 +95,7 @@ defmodule CredoSnowplow.HardcodedIdInsertInAsyncTestTest do
       """
       |> async_file()
       |> to_source_file()
-      |> run_check(HardcodedIdInsertInAsyncTest)
+      |> run_check(ExMachinaAndEctoFixedSequenceValue, @params)
 
     assert [first, second] = Enum.sort_by(issues, & &1.line_no)
     assert first.line_no == 5
@@ -83,7 +106,7 @@ defmodule CredoSnowplow.HardcodedIdInsertInAsyncTestTest do
     "insert(:user, id: -1)"
     |> async_file()
     |> to_source_file()
-    |> run_check(HardcodedIdInsertInAsyncTest)
+    |> run_check(ExMachinaAndEctoFixedSequenceValue, @params)
     |> refute_issues()
   end
 
@@ -91,7 +114,7 @@ defmodule CredoSnowplow.HardcodedIdInsertInAsyncTestTest do
     "insert(:user, id: System.unique_integer([:positive]))"
     |> async_file()
     |> to_source_file()
-    |> run_check(HardcodedIdInsertInAsyncTest)
+    |> run_check(ExMachinaAndEctoFixedSequenceValue, @params)
     |> refute_issues()
   end
 
@@ -99,7 +122,7 @@ defmodule CredoSnowplow.HardcodedIdInsertInAsyncTestTest do
     "user = %MyApp.User{id: 123}"
     |> async_file()
     |> to_source_file()
-    |> run_check(HardcodedIdInsertInAsyncTest)
+    |> run_check(ExMachinaAndEctoFixedSequenceValue, @params)
     |> refute_issues()
   end
 
@@ -108,7 +131,7 @@ defmodule CredoSnowplow.HardcodedIdInsertInAsyncTestTest do
              ":account |> insert(id: 100_000)"
              |> async_file()
              |> to_source_file()
-             |> run_check(HardcodedIdInsertInAsyncTest)
+             |> run_check(ExMachinaAndEctoFixedSequenceValue, @params)
   end
 
   test "reports a build piped into insert" do
@@ -116,7 +139,7 @@ defmodule CredoSnowplow.HardcodedIdInsertInAsyncTestTest do
              "build(:account, id: 100_000) |> insert()"
              |> async_file()
              |> to_source_file()
-             |> run_check(HardcodedIdInsertInAsyncTest)
+             |> run_check(ExMachinaAndEctoFixedSequenceValue, @params)
   end
 
   test "reports a struct piped into Repo.insert!" do
@@ -124,14 +147,14 @@ defmodule CredoSnowplow.HardcodedIdInsertInAsyncTestTest do
              "%MyApp.User{id: 1} |> Repo.insert!()"
              |> async_file()
              |> to_source_file()
-             |> run_check(HardcodedIdInsertInAsyncTest)
+             |> run_check(ExMachinaAndEctoFixedSequenceValue, @params)
   end
 
   test "does not report a build with a fixed id that is never inserted" do
     "build(:account, id: 100_000)"
     |> async_file()
     |> to_source_file()
-    |> run_check(HardcodedIdInsertInAsyncTest)
+    |> run_check(ExMachinaAndEctoFixedSequenceValue, @params)
     |> refute_issues()
   end
 
@@ -146,7 +169,7 @@ defmodule CredoSnowplow.HardcodedIdInsertInAsyncTestTest do
     end
     """
     |> to_source_file()
-    |> run_check(HardcodedIdInsertInAsyncTest)
+    |> run_check(ExMachinaAndEctoFixedSequenceValue, @params)
     |> refute_issues()
   end
 
