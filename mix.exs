@@ -42,7 +42,7 @@ defmodule CredoSnowplow.MixProject do
     [
       main: "readme",
       source_ref: "v#{@version}",
-      extras: ["README.md", "guides/flaky-tests.md", "CHANGELOG.md"],
+      extras: ["README.md", "guides/integrations.md", "guides/flaky-tests.md", "CHANGELOG.md"],
       skip_code_autolink_to: ["ExUnit.OnExitHandler"]
     ]
   end

@@ -4,8 +4,8 @@ Custom [Credo](https://hexdocs.pm/credo) checks that reject known causes of flak
 projects: sleeps, wall clock reads that tests cannot freeze, partial clock stubs, shared rows in
 async tests and similar. It clears the flakes off your test suite before they pile up.
 
-Almost every check enforces a rule from the [flaky tests guide](https://hexdocs.pm/credo_snowplow/flaky-tests.html),
-which explains the symptom, the cause and a bad and good example for every rule.
+Use the [integration guide](guides/integrations.md) to find checks for the dependencies your
+project uses. Each entry links to examples in the [flaky tests guide](guides/flaky-tests.md).
 
 ## Add it to a project that already uses Credo
 
@@ -316,10 +316,10 @@ mix credo explain CredoSnowplow.PartialClockStub
 
 ## Rules for coding agents
 
-The package ships `deps/credo_snowplow/usage-rules.md`: every rule from the guide in one imperative
-line, for coding agents. With the
-[usage_rules](https://hex.pm/packages/usage_rules) package, list it in the `usage_rules` config of
-the project's `mix.exs`:
+The package ships portable test guidance in `deps/credo_snowplow/usage-rules.md`.
+Keep [optional team policies](guides/flaky-tests.md#optional-team-policies) in your own
+project instructions. To sync the portable guidance with the
+[usage_rules](https://hex.pm/packages/usage_rules) package, add this option to `mix.exs`.
 
 ```elixir
 usage_rules: [file: "AGENTS.md", usage_rules: [:credo_snowplow]]
