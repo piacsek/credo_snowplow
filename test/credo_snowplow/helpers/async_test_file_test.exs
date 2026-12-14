@@ -57,6 +57,43 @@ defmodule CredoSnowplow.Helpers.AsyncTestFileTest do
     end
   end
 
+  describe "concurrent_modules/2" do
+    test "distinguishes contexts for nested async modules and ignores sync siblings" do
+      source = """
+      defmodule Parent do
+        use ExUnit.Case, async: true
+        defmodule Child do
+          use ExUnit.Case, async: true, parameterize: [%{v: 1}, %{v: 2}]
+        end
+        defmodule Serial do
+          use ExUnit.Case, async: false
+        end
+      end
+      """
+
+      assert [{parent, body}, {child, _}] = AsyncTestFile.concurrent_modules(ast(source), "a.exs")
+      assert AsyncTestFile.concurrent?(parent, child)
+      refute AsyncTestFile.concurrent?(parent, parent)
+      assert AsyncTestFile.concurrent?(child, child)
+      refute Macro.to_string(body) =~ "Child"
+    end
+
+    test "literal groups ignore source metadata and serialize parameter sets" do
+      source = """
+      defmodule First do
+        use ExUnit.Case, async: true, group: MyApp.Group
+      end
+      defmodule Second do
+        use ExUnit.Case, async: true, group: MyApp.Group, parameterize: [%{}, %{}]
+      end
+      """
+
+      assert [{first, _}, {second, _}] = AsyncTestFile.concurrent_modules(ast(source), "a.exs")
+      refute AsyncTestFile.concurrent?(first, second)
+      refute AsyncTestFile.concurrent?(second, second)
+    end
+  end
+
   defp ast(source) do
     Code.string_to_quoted!(source)
   end
