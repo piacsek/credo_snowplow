@@ -9,6 +9,7 @@ for examples and prerequisites.
 - Prefer explicit cases and predictable fixture defaults. When random inputs matter, make the case reproducible and record the seed.
 - Pass time as an argument or use the project's controllable clock. Derive relative dates from the same instant as the code under test.
 - When freezing time, cover each clock callback and arity. Avoid stubs that delegate back to the system clock.
+- Sort directory listings before comparing filenames. Keep ordered task delivery or sort unordered results and expectations before comparison.
 - Sort dates and times with their comparison module, such as `Enum.sort(dates, Date)`.
 
 ## Concurrency and shared state
