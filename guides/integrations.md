@@ -53,7 +53,7 @@ A **Policy** label marks a choice that depends on your team's conventions or inf
 
 | Check | When to use it |
 | --- | --- |
-| [`SandboxModeInAsyncTest`](flaky-tests.md#leave-sandbox-checkout-and-mode-to-the-case-template) | Check shared mode and unboxed execution. Enable `check_checkout` when the case template owns checkout. |
+| [`SandboxModeInAsyncTest`](flaky-tests.md#leave-sandbox-checkout-and-mode-to-the-case-template) | Check shared mode, unboxed execution and disabled transactions. Enable `check_checkout` when the case template owns checkout. |
 | [`NoRawUnboxedRun`](flaky-tests.md#commit-outside-the-sandbox-only-through-a-cleanup-helper) | Check direct unboxed writes. Configure commit wrappers to catch their use in async modules too. |
 | [`OnExitDb`](flaky-tests.md#keep-the-database-and-feature-flags-out-of-exit-callbacks) | Check database and flag access after test exit. Only the callback of a recognized commit wrapper is exempt. |
 | [`SeedsInAsyncTest`](flaky-tests.md#keep-full-seeds-out-of-async-tests) | Check seed scripts. Supply `seeds_module` and `seed_function` together to recognize project entry points. |

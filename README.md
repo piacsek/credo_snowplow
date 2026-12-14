@@ -183,7 +183,8 @@ factory code use different clocks, replace the single example entry with disjoin
 ### Project helpers
 
 - Set `check_checkout: true` on `SandboxModeInAsyncTest` if your case template owns sandbox
-  checkout. The check always flags shared mode and unboxed execution in async tests.
+  checkout. In async tests the check always flags shared mode, unboxed execution and
+  `sandbox: false` on `Sandbox.checkout` or `Sandbox.start_owner!`.
 - In `OnExitDb`, a configured commit wrapper exempts only its callback. Other database calls
   in the same `on_exit` still count.
 - For `NoBareTaskInLiveView`, use `task_helpers: [{Acme.Jobs, :start_background}]` to match
@@ -193,7 +194,9 @@ factory code use different clocks, replace the single example entry with disjoin
 
 ### Unique fields
 
-`CrossFileHardcodedUniqueValue` checks repeated integer and UUID IDs. If two factories
+`CrossFileHardcodedUniqueValue` checks repeated integer and UUID IDs. For literal rows in
+`Repo.insert_all`, the owner is the underscored schema name (`User` becomes `"user"`) or
+the explicit table name (`"users"` or `{"users", User}` becomes `"users"`). If two factories
 write to the same table with a unique email column, map both names to that table.
 
 ```elixir
