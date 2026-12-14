@@ -26,6 +26,8 @@
           # {CredoSnowplow.ExMachinaAndEctoFixedSequenceValue, [files: %{included: ["test/**/*.exs"]}, sequence_fields: %{"user" => [:id]}]},
           # List fields with unique constraints, including primary keys.
           # {CredoSnowplow.ExMachinaAndEctoUniqueValueCollision, [files: %{included: ["test/**/*.exs"]}, unique_fields: %{"user" => [:id, :email]}]},
+          # Specify cast reply pairs or tags that update the supplied ETS table.
+          # {CredoSnowplow.GenServerCastWithoutBarrier, [files: %{included: ["test/**/*.exs"]}, reply_tags: [export: :exported], ets_write_tags: [:populate_cache]]},
           # List schemas whose rows are shared across tests.
           # {CredoSnowplow.GetOrInsertSharedReferenceRow, [files: %{included: ["test/**/*.exs"]}, catalog_schemas: [Acme.Role]]},
           # Name your time-freezing helper or provide clock_mock.
