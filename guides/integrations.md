@@ -14,6 +14,7 @@ A **Policy** label marks a choice that depends on your team's conventions or inf
 | Check | When to use it |
 | --- | --- |
 | [`NoSleepInTests`](flaky-tests.md#wait-on-the-event-never-sleep) | Replace fixed sleeps with a completion signal. |
+| [`GenServerCastWithoutBarrier`](flaky-tests.md#wait-for-a-cast-to-finish-before-asserting) | **Configure** Set `reply_tags` or `ets_write_tags` to catch immediate mailbox or ETS assertions after a cast. |
 | [`ShortBarrierTimeout`](flaky-tests.md#never-wait-less-than-one-second) | Check explicit ExUnit, LiveView and Task timeouts in tests. Set `min_timeout` in milliseconds for your runners. |
 | [`EmptyCaptureWithAsync`](flaky-tests.md#never-assert-an-empty-or-exact-log-capture-in-async-tests) | Avoid empty or exact captures when concurrent tests can write to the log or stderr. |
 | [`RefuteShortLiteralMatch`](flaky-tests.md#never-refute-a-short-literal-against-a-whole-page) | **Policy** Focus negative assertions on a field or element. Tune literal limits for your output. |
