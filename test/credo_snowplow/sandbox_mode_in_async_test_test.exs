@@ -46,6 +46,49 @@ defmodule CredoSnowplow.SandboxModeInAsyncTestTest do
     assert issue.line_no == 7
   end
 
+  test "always reports disabling transactions once per checkout or owner, including imports and aliases" do
+    file =
+      """
+      defmodule Sample do
+        use ExUnit.Case, async: true
+        alias Ecto.Adapters.SQL.Sandbox, as: Box
+        import Ecto.Adapters.SQL.Sandbox, only: [checkout: 2, start_owner!: 2]
+        Box.start_owner!(Repo, shared: false, sandbox: false)
+        Repo |> checkout(sandbox: false)
+        start_owner!(Repo, sandbox: false, shared: true)
+        Box.checkout(Repo, sandbox: false)
+      end
+      """
+      |> to_source_file()
+
+    for params <- [[], [check_checkout: true]] do
+      issues = run_check(file, SandboxModeInAsyncTest, params)
+      assert Enum.map(issues, & &1.line_no) == [5, 6, 7, 8]
+      assert Enum.all?(issues, &String.contains?(&1.message, "sandbox: false"))
+    end
+  end
+
+  test "leaves private checkouts, unknown options, unrelated modules and sync tests alone" do
+    """
+    defmodule Sample do
+      use ExUnit.Case, async: true
+      Sandbox.start_owner!(Repo, shared: false, sandbox: true)
+      Sandbox.checkout(Repo, sandbox: true)
+      Sandbox.checkout(Repo, sandbox: flag)
+      Other.Sandbox.start_owner!(Repo, sandbox: false)
+    end
+
+    defmodule Serial do
+      use ExUnit.Case
+      Sandbox.start_owner!(Repo, sandbox: false)
+      Sandbox.checkout(Repo, sandbox: false)
+    end
+    """
+    |> to_source_file()
+    |> run_check(SandboxModeInAsyncTest)
+    |> refute_issues()
+  end
+
   test "it should report Sandbox.unboxed_run in an async module" do
     assert [issue] =
              """

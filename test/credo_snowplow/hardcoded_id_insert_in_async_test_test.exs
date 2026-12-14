@@ -39,6 +39,31 @@ defmodule CredoSnowplow.HardcodedIdInsertInAsyncTestTest do
              |> run_check(HardcodedIdInsertInAsyncTest)
   end
 
+  test "reports each insert_all with a literal nonnegative id once" do
+    issues =
+      """
+      Repo.insert_all(User, [%{id: generated}, %{id: 55}, %{id: 56}])
+      "users" |> Repo.insert_all([[id: 0]], returning: true)
+      """
+      |> async_file()
+      |> to_source_file()
+      |> run_check(HardcodedIdInsertInAsyncTest)
+
+    assert Enum.map(issues, & &1.line_no) == [5, 6]
+  end
+
+  test "ignores bulk inserts without fixed nonnegative ids and query sources" do
+    """
+    Repo.insert_all(User, [%{id: -1}, %{id: next_id()}])
+    Repo.insert_all(User, [[name: "Joe"]], on_conflict: [set: [id: 3]])
+    Repo.insert_all(User, from(u in User, select: %{id: u.id}))
+    """
+    |> async_file()
+    |> to_source_file()
+    |> run_check(HardcodedIdInsertInAsyncTest)
+    |> refute_issues()
+  end
+
   test "reports each site" do
     issues =
       """

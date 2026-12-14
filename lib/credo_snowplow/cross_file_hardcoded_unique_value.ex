@@ -22,8 +22,9 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
       sync files, because they run after the async phase. This check reports a literal for a
       configured unique column that two or more async test files insert into the same table,
       through any factory (`insert`, `insert_list`, `params_for` and friends), a `build` that
-      reaches an insert in the same test body, a struct passed to `Repo.insert`, or a param
-      map. Any UUID or integer id counts too (a negative id as well: it avoids the sequence,
+      reaches an insert in the same test body, a struct passed to `Repo.insert`, literal
+      rows passed to `Repo.insert_all`, or a param map.
+      Any UUID or integer id counts too (a negative id as well: it avoids the sequence,
       not another file). Let the factory sequence generate the value, interpolate
       `System.unique_integer([:positive])` or `Ecto.UUID.generate()`, or give each file its
       own value.
@@ -280,6 +281,13 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
     end
   end
 
+  defp call_occurrences(:insert_all, [destination, rows | _], meta, attributes, config) when is_list(rows) do
+    case bulk_owner(destination) do
+      nil -> []
+      owner -> Enum.flat_map(rows, &attrs_occurrences(owner, &1, meta, attributes, config))
+    end
+  end
+
   defp call_occurrences(_name, _args, _meta, _attributes, _config) do
     []
   end
@@ -450,6 +458,10 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValue do
     end)
     |> elem(1)
   end
+
+  defp bulk_owner({table, _schema}) when is_binary(table), do: table
+  defp bulk_owner(table) when is_binary(table), do: table
+  defp bulk_owner(schema), do: struct_owner(schema)
 
   defp struct_owner({:__aliases__, _, segments}) do
     segments

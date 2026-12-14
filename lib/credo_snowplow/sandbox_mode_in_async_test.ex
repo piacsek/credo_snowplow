@@ -12,8 +12,9 @@ defmodule CredoSnowplow.SandboxModeInAsyncTest do
       check: """
       Shared mode (`Sandbox.mode(repo, {:shared, pid})` or
       `Sandbox.start_owner!(repo, shared: true)`) lets concurrent tests share one connection.
-      `Sandbox.unboxed_run` and configured commit wrappers can write outside the test
-      transaction, making rows visible to other tests.
+      Passing `sandbox: false` to `Sandbox.checkout` or `Sandbox.start_owner!` disables
+      the transaction. Like `Sandbox.unboxed_run` and configured commit wrappers, this
+      can leave committed rows visible to other tests.
 
       A case template may manage sandbox ownership and stop the owner after background
       tasks finish. Set `check_checkout: true` to report direct `Sandbox.checkout/1,2`
@@ -73,15 +74,29 @@ defmodule CredoSnowplow.SandboxModeInAsyncTest do
     |> elem(1)
   end
 
+  defp sandbox_call(fun, [_repo, opts], checkout?) when fun in [:checkout, :start_owner!] and is_list(opts) do
+    cond do
+      {:sandbox, false} in opts -> {:disabled, fun}
+      fun == :start_owner! and {:shared, true} in opts -> "Sandbox.start_owner! with shared: true"
+      fun == :checkout and checkout? -> "Sandbox.checkout"
+      true -> nil
+    end
+  end
+
   defp sandbox_call(:checkout, _args, true), do: "Sandbox.checkout"
   defp sandbox_call(:unboxed_run, _args, _checkout?), do: "Sandbox.unboxed_run"
   defp sandbox_call(:mode, [_repo, {:shared, _pid}], _checkout?), do: "shared Sandbox.mode"
 
-  defp sandbox_call(:start_owner!, [_repo, opts], _checkout?) when is_list(opts) do
-    if {:shared, true} in opts, do: "Sandbox.start_owner! with shared: true"
-  end
-
   defp sandbox_call(_fun, _args, _checkout?), do: nil
+
+  defp issue(issue_meta, line_no, {:disabled, fun}) do
+    format_issue(issue_meta,
+      line_no: line_no,
+      message:
+        "Sandbox.#{fun} with sandbox: false disables transaction rollback and can leave committed rows behind. " <>
+          "Keep the sandbox enabled in async tests."
+    )
+  end
 
   defp issue(issue_meta, line_no, call) do
     format_issue(

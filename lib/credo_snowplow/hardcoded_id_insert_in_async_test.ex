@@ -15,6 +15,7 @@ defmodule CredoSnowplow.HardcodedIdInsertInAsyncTest do
       If a test needs a stable id, use a negative integer, which sequences never produce,
       and keep it unique to the file: CrossFileHardcodedUniqueValue reports one shared
       with another async file.
+      The check also reads literal lists of maps or keyword rows in `Repo.insert_all`.
       In-memory structs that are never inserted are not reported.
 
       Guide: https://hexdocs.pm/credo_snowplow/flaky-tests.html#never-insert-a-fixed-id-in-an-async-test
@@ -78,6 +79,10 @@ defmodule CredoSnowplow.HardcodedIdInsertInAsyncTest do
 
   defp call_name(_call) do
     nil
+  end
+
+  defp insert_with_fixed_id?(:insert_all, [_destination, rows | _]) when is_list(rows) do
+    Enum.any?(rows, &attrs_have_fixed_id?/1)
   end
 
   defp insert_with_fixed_id?(name, [factory, attrs | _])
