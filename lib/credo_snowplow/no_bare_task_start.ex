@@ -25,6 +25,8 @@ defmodule CredoSnowplow.NoBareTaskStart do
       ]
     ]
 
+  alias CredoSnowplow.Helpers.ScopedCalls
+
   def run(%SourceFile{} = source_file, params \\ []) do
     issue_meta = IssueMeta.for(source_file, params)
 
@@ -37,6 +39,7 @@ defmodule CredoSnowplow.NoBareTaskStart do
 
     source_file
     |> SourceFile.ast()
+    |> ScopedCalls.resolve([{[:Task], :start}])
     |> Macro.prewalk([], fn
       {{:., _, [{:__aliases__, _, [:Task]}, :start]}, meta, args} = node, acc when is_list(args) ->
         {node, [{Keyword.get(meta, :line, 1), "Task.start"} | acc]}

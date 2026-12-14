@@ -20,14 +20,11 @@ defmodule CredoSnowplow.OnExitDb do
       `Ecto.Adapters.SQL`, ExMachina `insert` or `FunWithFlags` call there can
       raise `DBConnection.OwnershipError`.
 
-      The SQL sandbox already rolls the test's writes back, flag toggles
-      included, so delete the cleanup. Keep non-DB cleanup (env, cache, ETS,
-      `:meck`) in the callback.
-
-      Cleanup of rows committed outside the sandbox is allowed when the body
-      goes through `Sandbox.unboxed_run`, the commit helper module (for example
-      `MyApp.CommitHelpers`, matched on the last segment of its alias) or one of
-      its helpers (for example `committed/1`) called on any module or imported.
+      Let the SQL sandbox roll back sandboxed writes. For rows committed outside
+      the sandbox, perform cleanup inside the callback to `Sandbox.unboxed_run`
+      or a configured wrapper. Set both `commit_helper_module` and `commit_helpers`
+      to recognize module-qualified, aliased and imported wrappers. The check still
+      reports calls made before entering the wrapper or elsewhere in `on_exit`.
 
       Known blind spots: DB calls hidden behind a local helper function, and
       `on_exit` in `test/support/*.ex`.
@@ -39,28 +36,27 @@ defmodule CredoSnowplow.OnExitDb do
         flag_module: "The feature-flag module whose calls touch the database.",
         db_aliases: "Last alias segments of other modules whose calls touch the database, such as `:SQL`.",
         db_imports: "Imported fixture functions that write to the database, such as `:insert`.",
-        commit_helper_module:
-          "The module whose helpers commit rows outside the sandbox; " <>
-            "an `on_exit` that references it is not reported.",
-        commit_helpers:
-          "The functions of the commit helper module that commit rows outside the sandbox; " <>
-            "an `on_exit` that calls one is not reported."
+        commit_helper_module: "The module providing wrappers that commit outside the sandbox.",
+        commit_helpers: "Functions on that module whose callbacks can clean up committed rows."
       ]
     ]
 
+  use CredoSnowplow.Helpers.RequiredParams,
+    together: [commit_helper_module: {:module, Acme.DB}, commit_helpers: {:function_list, [:committed]}]
+
   alias CredoSnowplow.Helpers.ModuleRef
+  alias CredoSnowplow.Helpers.ScopedCalls
 
   def run(%SourceFile{} = source_file, params \\ []) do
     issue_meta = IssueMeta.for(source_file, params)
-    ast = SourceFile.ast(source_file)
+    helpers = ScopedCalls.commit_helpers(params)
+    ast = ScopedCalls.resolve_sandbox(SourceFile.ast(source_file), helpers)
 
     config = %{
       db_modules: [Params.get(params, :flag_module, __MODULE__) | Params.get(params, :repo_modules, __MODULE__)],
-      file_aliases: ModuleRef.aliases(ast),
+      helpers: helpers,
       db_aliases: Params.get(params, :db_aliases, __MODULE__),
-      db_imports: Params.get(params, :db_imports, __MODULE__),
-      helper_alias: ModuleRef.last_segment(Params.get(params, :commit_helper_module, __MODULE__)),
-      committing_calls: [:unboxed_run | Params.get(params, :commit_helpers, __MODULE__)]
+      db_imports: Params.get(params, :db_imports, __MODULE__)
     }
 
     ast
@@ -72,11 +68,7 @@ defmodule CredoSnowplow.OnExitDb do
     ast
     |> Macro.prewalk([], fn
       {:on_exit, meta, args} = node, acc when is_list(args) ->
-        if commits_outside_sandbox?(args, config) do
-          {node, acc}
-        else
-          {node, Enum.reverse(db_call_lines(args, Keyword.get(meta, :line, 1), config), acc)}
-        end
+        {node, Enum.reverse(db_call_lines(args, Keyword.get(meta, :line, 1), config), acc)}
 
       node, acc ->
         {node, acc}
@@ -88,6 +80,8 @@ defmodule CredoSnowplow.OnExitDb do
   defp db_call_lines(args, on_exit_line, config) do
     args
     |> Macro.prewalk([], fn node, acc ->
+      node = skip_committed_work(node, config.helpers)
+
       if db_node?(node, config) do
         {node, [line_of(node, on_exit_line) | acc]}
       else
@@ -100,7 +94,7 @@ defmodule CredoSnowplow.OnExitDb do
   end
 
   defp db_node?({:__aliases__, _, aliases} = node, config) do
-    List.last(aliases) in config.db_aliases or ModuleRef.refers_to_any?(node, config.db_modules, config.file_aliases)
+    List.last(aliases) in config.db_aliases or ModuleRef.refers_to_any?(node, config.db_modules, %{})
   end
 
   defp db_node?({name, _, call_args}, config) when is_atom(name) and is_list(call_args) do
@@ -115,29 +109,28 @@ defmodule CredoSnowplow.OnExitDb do
     Keyword.get(meta, :line, fallback)
   end
 
-  defp commits_outside_sandbox?(args, config) do
-    committing_calls = config.committing_calls
+  # Callback bodies run outside the sandbox. Arguments evaluated before entering
+  # the wrapper and sibling operations still need a database connection.
+  defp skip_committed_work({{:., _, [{:__aliases__, _, parts}, fun]}, _, args} = node, helpers) when is_list(args) do
+    cond do
+      fun == :unboxed_run and ScopedCalls.sandbox?(parts) ->
+        args |> drop_repo_name() |> Enum.reject(&callback?/1)
 
-    any_node?(args, fn
-      {:__aliases__, _, aliases} ->
-        List.last(aliases) == config.helper_alias
+      {parts, fun} in helpers ->
+        Enum.reject(args, &callback?/1)
 
-      {{:., _, [_module, name]}, _, _} when is_atom(name) ->
-        name in committing_calls
-
-      {name, _, call_args} when is_atom(name) and is_list(call_args) ->
-        name in committing_calls
-
-      _node ->
-        false
-    end)
+      true ->
+        node
+    end
   end
 
-  defp any_node?(ast, predicate) do
-    ast
-    |> Macro.prewalk(false, fn node, acc -> {node, acc or predicate.(node)} end)
-    |> elem(1)
-  end
+  defp skip_committed_work(node, _helpers), do: node
+
+  defp drop_repo_name([{:__aliases__, _, _} | args]), do: args
+  defp drop_repo_name(args), do: args
+
+  defp callback?({kind, _, _}) when kind in [:fn, :&], do: true
+  defp callback?(_), do: false
 
   defp db_in_on_exit_issue(issue_meta, line_no) do
     format_issue(

@@ -110,7 +110,7 @@ without loading the module, so mocks defined only in test support are allowed.
 ```
 
 Some optional settings extend detection. For `SeedsInAsyncTest`, supply both `seeds_module`
-and `seed_function` or omit both. For `NoRawUnboxedRun` and `SandboxModeInAsyncTest`, supply
+and `seed_function` or omit both. For `NoRawUnboxedRun`, `OnExitDb` and `SandboxModeInAsyncTest`, supply
 `commit_helper_module` and a non-empty `commit_helpers` list together or omit both. Generic
 detection still runs without these pairs. Settings that only customize advice, such as
 `clock_module` in `NoWallClockInFactories`, are optional.
@@ -156,12 +156,18 @@ omitted, even when the project uses the same names as the examples.
   shared across tests. Disable these checks if they do not apply.
 - For `SeedsInAsyncTest`, set both `seeds_module: Acme.Seeds` and `seed_function: :seed!` to
   check project seed calls. Seed scripts under `priv/repo*/` are checked without these options.
-- For `NoRawUnboxedRun` and `SandboxModeInAsyncTest`, configure both
-  `commit_helper_module: Acme.DbHelpers` and `commit_helpers: [:committed]` to check project
-  wrappers. Standard sandbox calls are still checked without a wrapper. In `OnExitDb`, either
-  option independently exempts callbacks referencing that module or calling a listed function.
-- Set custom task and render helpers explicitly, such as `task_helpers: [:start_background]`
-  and `render_async_helper: :render_async!`, on the relevant checks.
+- `SandboxModeInAsyncTest` checks shared mode and unboxed execution by default. Set
+  `check_checkout: true` to keep enforcing a ban on direct checkout when the case template
+  already manages sandbox ownership.
+- For `NoRawUnboxedRun`, `SandboxModeInAsyncTest` and `OnExitDb`, configure both
+  `commit_helper_module: Acme.DbHelpers` and `commit_helpers: [:committed]` to recognize project
+  wrappers. If `OnExitDb` previously set only one, add the other or remove both. Only work
+  inside the callback passed to the matching wrapper or `Sandbox.unboxed_run` is exempt.
+  Other database calls in the same `on_exit` still count.
+- On `NoBareTaskInLiveView`, prefer `task_helpers: [{Acme.Jobs, :start_background}]` for a
+  specific module. An atom such as `:start_background` still matches any remote module.
+  Both this check and `UncheckedRenderAsync` accept `render_async_helper: :render_async!`
+  or a qualified helper such as `render_async_helper: {Acme.Live, :wait!}`.
 - `CrossFileHardcodedUniqueValue` still checks repeated integer and UUID IDs. Configure
   additional unique columns from the project's actual constraints. For example, if two
   factories write to the same table with a unique email column, use the following entry.
@@ -206,13 +212,14 @@ Credo config and replace the old entry with your module and its options.
 | `MixedFrozenClock` | `clock_module: nil`, `clock_mock: nil` |
 | `NoBareTaskInLiveView` | `render_async_helper: nil`, `task_helpers: []` |
 | `NoBareTaskStart` | `task_helper_module: nil`, `task_helper: nil` |
-| `NoRawUnboxedRun`, `SandboxModeInAsyncTest` | `commit_helper_module: nil`, `commit_helpers: []` |
+| `NoRawUnboxedRun` | `commit_helper_module: nil`, `commit_helpers: []` |
 | `NoWallClockInFactories`, `NoWallClockOutsideClock`, `TodayHelperUsesClock` | `clock_module: nil` |
 | `ObanUniqueConflictWithoutPinnedTime` | `clock_mock: nil` |
 | `OnExitDb` | `repo_modules: [Repo]`, `flag_module: FunWithFlags`, `db_aliases: [:SQL]`, `db_imports: [:insert, :insert!, :insert_list, :insert_pair]`, `commit_helper_module: nil`, `commit_helpers: []` |
 | `PassthroughClockStub` | `clock_mock: nil`, `clock_real: nil`, `freeze_helper: nil` |
 | `RefuteShortLiteralMatch`, `ShortBarrierTimeout`, `UncheckedRenderAsync` | `render_async_helper: nil` |
 | `RequireFreezeClock` | `clock_module: nil`, `clock_mock: nil`, `clock_real: nil`, `freeze_helper: nil`, `freeze_helper_module: nil` |
+| `SandboxModeInAsyncTest` | `check_checkout: false`, `commit_helper_module: nil`, `commit_helpers: []` |
 | `SeedsInAsyncTest` | `seeds_module: nil`, `seed_function: nil` |
 | `WallClockWithFreezeClock` | `clock_module: nil`, `freeze_helper: nil`, `freeze_helper_module: nil` |
 
