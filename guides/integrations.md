@@ -20,6 +20,8 @@ A **Policy** label marks a choice that depends on your team's conventions or inf
 | [`UnseededRandomInTest`](flaky-tests.md#pin-the-seed-of-any-random-pick-in-a-test) | Make random test inputs reproducible with a local seed or explicit cases. |
 | [`NoRandomFactoryValues`](flaky-tests.md#keep-factories-deterministic) | **Policy** Scope to factories and support files where fixture defaults must be deterministic. |
 | [`RemOfUniqueInteger`](flaky-tests.md#never-fold-a-unique-integer-into-a-small-range) | Keep generated identities distinct across concurrent tests. |
+| [`FileLsOrderAssertion`](flaky-tests.md#sort-directory-listings-before-comparison) | Find fixed-order assertions on `File.ls` and `File.ls!` results. |
+| [`TaskAsyncStreamOrderAssertion`](flaky-tests.md#compare-unordered-task-results-by-value) | Find assertions that rely on the order of `Task.async_stream` results with `ordered: false`. |
 | [`StructTermSort`](flaky-tests.md#sort-dates-with-their-module) | Check date and time comparisons. Set `date_field_pattern` if your field names differ. |
 | [`NoBareTaskStart`](flaky-tests.md#run-background-work-under-a-supervisor) | Supervise background work. A project supervisor helper is optional. |
 

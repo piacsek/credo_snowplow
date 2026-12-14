@@ -40,6 +40,8 @@ additional safeguards you can adopt separately.
    - [Never end a LiveView test with an expectation pending](#never-end-a-liveview-test-with-an-expectation-pending)
    - [Wait on the event, never sleep](#wait-on-the-event-never-sleep)
 5. [Ordering and randomness](#ordering-and-randomness)
+   - [Sort directory listings before comparison](#sort-directory-listings-before-comparison)
+   - [Compare unordered task results by value](#compare-unordered-task-results-by-value)
    - [Break ties when ordering by a timestamp](#break-ties-when-ordering-by-a-timestamp)
    - [Sort dates with their module](#sort-dates-with-their-module)
    - [Order inside SQL aggregates](#order-inside-sql-aggregates)
@@ -781,6 +783,45 @@ assert Repo.get_by!(Export, account_id: account.id).status == :done
 ## Ordering and randomness
 
 The same data comes back in a different order, or the test data changes on every run.
+
+### Sort directory listings before comparison
+
+**Symptom.** An export test passes locally but reports the same files in a different order on CI.
+
+**Cause.** `File.ls` and `File.ls!` return filenames in filesystem order, which can change
+with the filesystem or file creation history.
+
+**Rule.** Sort names before comparing them to a fixed list. `CredoSnowplow.FileLsOrderAssertion`
+checks multi-entry list assertions, including `{:ok, names}` results from `File.ls`.
+
+```elixir
+# Fragile
+assert File.ls!(out_dir) == ["a.csv", "b.csv"]
+
+# Stable
+assert Enum.sort(File.ls!(out_dir)) == ["a.csv", "b.csv"]
+```
+
+### Compare unordered task results by value
+
+**Symptom.** Two successful results sometimes trade places in a test.
+
+**Cause.** With `ordered: false`, `Task.async_stream` can emit the second result first.
+
+**Rule.** Keep the default ordered delivery when input order matters. Otherwise sort both
+lists before comparison. `CredoSnowplow.TaskAsyncStreamOrderAssertion` checks fixed-order
+assertions on `Enum.to_list` results with explicit `ordered: false`. It skips literal
+`max_concurrency: 1`. Both ordering checks follow simple bindings within the same block.
+
+```elixir
+results = Task.async_stream([a, b], &fetch/1, ordered: false) |> Enum.to_list()
+
+# Fragile
+assert results == [{:ok, a}, {:ok, b}]
+
+# Stable
+assert Enum.sort(results) == Enum.sort([{:ok, a}, {:ok, b}])
+```
 
 ### Break ties when ordering by a timestamp
 

@@ -44,6 +44,7 @@
           {CredoSnowplow.DirectWallClockRead, [files: %{included: ["lib/", "test/support/"]}]},
           {CredoSnowplow.EmptyCaptureWithAsync, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.EnvWriteWithoutRestore, [files: %{included: ["test/**/*.exs"]}]},
+          {CredoSnowplow.FileLsOrderAssertion, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.FunWithFlagsWriteWithAsync, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.GlobalLoggerLevel, [files: %{included: ["lib/", "test/**/*.exs"]}]},
           {CredoSnowplow.GlobalStateWithAsync, [files: %{included: ["test/**/*.exs"]}]},
@@ -61,6 +62,7 @@
           {CredoSnowplow.SeedsInAsyncTest, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.ShortBarrierTimeout, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.StructTermSort, [files: %{included: ["lib/"]}]},
+          {CredoSnowplow.TaskAsyncStreamOrderAssertion, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.UncheckedRenderAsync, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.UnseededRandomInTest, [files: %{included: ["test/**/*.exs"]}]}
         ]
