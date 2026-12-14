@@ -3,6 +3,40 @@ defmodule CredoSnowplow.RefuteShortLiteralMatchTest do
 
   alias CredoSnowplow.RefuteShortLiteralMatch
 
+  test "applies inclusive literal limits to each shape and counts only the digits in bounded regexes" do
+    source = ~S"""
+    test "renders" do
+      refute render(view) =~ "Words"
+      refute render(view) =~ "Longer"
+      refute render(view) =~ "deadbeef"
+      refute render(view) =~ "deadbeef0"
+      refute render(element(view, "#row")) =~ ~r/\b123\b/
+      refute render(element(view, "#row")) =~ "1234"
+      refute inspect(data) =~ "1234-5678"
+      refute inspect(data) =~ "1234-56789"
+    end
+    """
+
+    issues =
+      source
+      |> to_source_file()
+      |> run_check(RefuteShortLiteralMatch, max_word_length: 5, max_hex_length: 8, max_digits: 3, max_id_length: 9)
+
+    assert Enum.map(issues, & &1.line_no) == [2, 4, 6, 8]
+  end
+
+  test "can narrow all overlapping patterns" do
+    ~S"""
+    test "renders" do
+      refute render(view) =~ "123"
+      refute inspect(data) =~ "123"
+    end
+    """
+    |> to_source_file()
+    |> run_check(RefuteShortLiteralMatch, max_word_length: 2, max_hex_length: 2, max_digits: 2, max_id_length: 2)
+    |> refute_issues()
+  end
+
   test "reports a short name refuted against a page bound from render_async" do
     assert [issue] =
              """
