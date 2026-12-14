@@ -1,4 +1,11 @@
-# credo_snowplow
+```text
+                       _       *      .
+  __________________ _/=\_        *     *
+ |                  |  __ \     .    *
+ |  credo_snowplow  | |__\ \___   \    * .
+ |__________________|__________|===\ *  * *
+___(O)__________(O)______(O)________\_*_*_*_
+```
 
 Custom [Credo](https://hexdocs.pm/credo) checks that reject known causes of flaky tests in Elixir
 projects: sleeps, wall clock reads that tests cannot freeze, partial clock stubs, shared rows in
@@ -163,12 +170,12 @@ clock mock. The following clock exposes three callbacks, including two arities o
 
 ### Clock checks
 
-| Previous check | Replacement |
+| Check | What it catches |
 | --- | --- |
-| `NoWallClockOutsideClock`, `NoWallClockInFactories`, `TodayHelperUsesClock` | `DirectWallClockRead` covers UTC, local and zoned reads regardless of the containing function's name. |
-| `MixedFrozenClock`, `WallClockWithFreezeClock` | Use a single `MixedFrozenAndWallClock` entry for both freeze signals. Add `freeze_helper_module` for qualified helper calls. |
-| `RequireFreezeClock` | `PartialClockStub` flags incomplete sets of stubs in each test, setup or function. Complete sets and whole-module replacements are allowed. Remove the old helper and real-clock options. |
-| `PassthroughClockStub` | Keep this entry to catch callbacks that return wall time. Set `clock_real` if you want the diagnostic to suggest a specific reset. |
+| `DirectWallClockRead` | Direct UTC, local and zoned time reads in production code and factories. |
+| `MixedFrozenAndWallClock` | Files that freeze time and also read the wall clock. Set `freeze_helper_module` for qualified helper calls. |
+| `PartialClockStub` | Tests, setup blocks or functions that stub only some of the configured clock callbacks. |
+| `PassthroughClockStub` | Clock stubs that return wall time. Set `clock_real` to include the real implementation in the suggested reset. |
 
 Set `clock_callbacks` to the project's actual interface. A UTC-only clock might have
 `[utc_now: 0]`, while a custom clock might use `[instant: 0, day: 1]`. On
@@ -185,30 +192,21 @@ factory code use different clocks, replace the single example entry with disjoin
  [files: %{included: ["test/support/"]}, clock_module: Acme.TestClock]},
 ```
 
-### Migrating from 0.1.0
+### Project helpers
 
-Project-specific modules and helper names are now opt-in. Review any settings you previously
-omitted, even when the project uses the same names as the examples.
+- Set `check_checkout: true` on `SandboxModeInAsyncTest` if your case template owns sandbox
+  checkout. The check always flags shared mode and unboxed execution in async tests.
+- In `OnExitDb`, a configured commit wrapper exempts only its callback. Other database calls
+  in the same `on_exit` still count.
+- For `NoBareTaskInLiveView`, use `task_helpers: [{Acme.Jobs, :start_background}]` to match
+  one module or `task_helpers: [:start_background]` to match any module. Both this check and
+  `UncheckedRenderAsync` accept `render_async_helper: :render_async!` or a qualified helper
+  such as `render_async_helper: {Acme.Live, :wait!}`.
 
-- Replace the old [clock checks](#clock-checks) using the table above. Set `catalog_schemas`
-  on `GetOrInsertSharedReferenceRow` to the schemas shared across tests. Disable checks that do not apply.
-- For `SeedsInAsyncTest`, set both `seeds_module: Acme.Seeds` and `seed_function: :seed!` to
-  check project seed calls. Seed scripts under `priv/repo*/` are checked without these options.
-- `SandboxModeInAsyncTest` checks shared mode and unboxed execution by default. Set
-  `check_checkout: true` to keep enforcing a ban on direct checkout when the case template
-  already manages sandbox ownership.
-- For `NoRawUnboxedRun`, `SandboxModeInAsyncTest` and `OnExitDb`, configure both
-  `commit_helper_module: Acme.DbHelpers` and `commit_helpers: [:committed]` to recognize project
-  wrappers. If `OnExitDb` previously set only one, add the other or remove both. Only work
-  inside the callback passed to the matching wrapper or `Sandbox.unboxed_run` is exempt.
-  Other database calls in the same `on_exit` still count.
-- On `NoBareTaskInLiveView`, prefer `task_helpers: [{Acme.Jobs, :start_background}]` for a
-  specific module. An atom such as `:start_background` still matches any remote module.
-  Both this check and `UncheckedRenderAsync` accept `render_async_helper: :render_async!`
-  or a qualified helper such as `render_async_helper: {Acme.Live, :wait!}`.
-- `CrossFileHardcodedUniqueValue` still checks repeated integer and UUID IDs. Configure
-  additional unique columns from the project's actual constraints. For example, if two
-  factories write to the same table with a unique email column, use the following entry.
+### Unique fields
+
+`CrossFileHardcodedUniqueValue` checks repeated integer and UUID IDs. If two factories
+write to the same table with a unique email column, map both names to that table.
 
 ```elixir
 {CredoSnowplow.CrossFileHardcodedUniqueValue,
@@ -216,38 +214,6 @@ omitted, even when the project uses the same names as the examples.
    files: %{included: ["test/**/*.exs"]},
    owner_tables: %{"user" => "users", "admin_user" => "users"},
    unique_fields: %{"users" => [:email]}
- ]},
-```
-
-### Retired application policies
-
-Remove these entries from `.credo.exs`, including entries set to `false`. No replacement
-check is required.
-
-- `ConfirmFormWithoutBarrier` assumed a particular confirmation dialog. For actions that
-  queue work, wait for an observable result before asserting on side effects.
-- `NoMigrationTests` prohibited all migration tests. Use an isolated database for tests
-  that change the schema. `DdlInAsyncTest` still flags table-locking SQL in async tests.
-- `SkipTagRequiresTicket` enforced a quarantine tag and ticket format. Choose how your
-  project tracks and revisits skipped tests.
-
-To retain any of these policies, adapt the check from the version you use before upgrading.
-Move it under your own namespace in `checks/`, include any helper code it needs, and keep
-its tests in your project. Add `requires: ["./checks/**/*.ex"]` alongside `checks:` in the
-Credo config and replace the old entry with your module and its options.
-
-### Migrating the shared reference row check
-
-Replace `CredoSnowplow.GetOrInsertCatalogRow` with `CredoSnowplow.GetOrInsertSharedReferenceRow`
-in `.credo.exs`. Keep your file scope and the `catalog_schemas` option. If you relied on the
-old defaults, list your actual shared schemas or leave this check disabled. For example,
-a project that seeds roles and plans once per suite can use this entry.
-
-```elixir
-{CredoSnowplow.GetOrInsertSharedReferenceRow,
- [
-   files: %{included: ["test/**/*.exs"]},
-   catalog_schemas: [Acme.Accounts.Role, Acme.Billing.Plan]
  ]},
 ```
 
