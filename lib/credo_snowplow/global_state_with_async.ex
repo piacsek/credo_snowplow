@@ -18,7 +18,9 @@ defmodule CredoSnowplow.GlobalStateWithAsync do
       during callbacks. Use absolute paths or pass cd: to System.cmd/3.
 
       Named ETS tables and local Agent and GenServer names can collide across async
-      modules or concurrent parameter sets. The check compares literal names in the
+      modules or concurrent parameter sets. The same applies to Telemetry handler IDs,
+      nonzero TCP listening ports on overlapping addresses and writes to fixed paths
+      under System.tmp_dir!(). The check compares literal resources in the
       files Credo scans. Run Credo across the full test suite to see cross-file conflicts.
 
       Move the test to a sync module, or pass the value in explicitly. `Application.put_env/3`
@@ -34,8 +36,14 @@ defmodule CredoSnowplow.GlobalStateWithAsync do
   alias Credo.Execution.ExecutionIssues
   alias CredoSnowplow.Helpers.AsyncTestFile
   alias CredoSnowplow.Helpers.ScopedCalls
+  alias CredoSnowplow.Helpers.TcpListener
+  alias CredoSnowplow.Helpers.TempPathWrites
 
   @resource_calls [
+    {[:Path], :join},
+    {[:System], :tmp_dir!},
+    {[:File], :write},
+    {[:File], :write!},
     {[:File], :cd},
     {[:File], :cd!},
     {[:Agent], :start},
@@ -71,7 +79,7 @@ defmodule CredoSnowplow.GlobalStateWithAsync do
 
     source_files
     |> Enum.flat_map(&file_calls(&1, params, sync_only))
-    |> Enum.group_by(&elem(&1, 0))
+    |> Enum.group_by(fn {key, _, _, _} -> resource_group(key) end)
     |> Enum.flat_map(&report_calls/1)
     |> Enum.sort_by(&{&1.filename, &1.line_no})
   end
@@ -95,17 +103,23 @@ defmodule CredoSnowplow.GlobalStateWithAsync do
     |> elem(1)
   end
 
+  defp resource_group({:tcp, port, family, _address}), do: {:tcp, port, family}
+  defp resource_group(key), do: key
+
+  defp overlap?({:tcp, _, _, left}, {:tcp, _, _, right}), do: left == right or :any in [left, right]
+  defp overlap?(_, _), do: true
+
   # A directory change affects any concurrent reader. Named resources need
   # a second creator, which may be another parameter set at the same line.
   defp report_calls({key, calls}) when is_binary(key) do
     Enum.map(calls, fn {_, line, _, meta} -> issue(meta, key, line) end)
   end
 
-  defp report_calls({key, calls}) do
-    contexts = calls |> Enum.map(&elem(&1, 2)) |> Enum.uniq()
+  defp report_calls({_group, calls}) do
+    peers = calls |> Enum.map(fn {key, _, context, _} -> {key, context} end) |> Enum.uniq()
 
-    for {_, line, context, meta} <- calls,
-        Enum.any?(contexts, &AsyncTestFile.concurrent?(context, &1)) do
+    for {key, line, context, meta} <- calls,
+        Enum.any?(peers, fn {other, peer} -> overlap?(key, other) and AsyncTestFile.concurrent?(context, peer) end) do
       issue(meta, key, line)
     end
   end
@@ -126,7 +140,19 @@ defmodule CredoSnowplow.GlobalStateWithAsync do
     if is_list(opts), do: register(:process, opts[:name], meta, acc), else: acc
   end
 
-  defp resource(_node, acc), do: acc
+  defp resource({{:., _, [:telemetry, fun]}, meta, [id, _, _, _]}, acc)
+       when fun in [:attach, :attach_many] do
+    if Macro.quoted_literal?(id), do: [{{:telemetry, Macro.to_string(id)}, meta[:line]} | acc], else: acc
+  end
+
+  defp resource({{:., _, [:gen_tcp, :listen]}, meta, [port, options]}, acc) do
+    case TcpListener.key(port, options) do
+      nil -> acc
+      key -> [{key, meta[:line]} | acc]
+    end
+  end
+
+  defp resource(node, acc), do: TempPathWrites.collect(node, acc)
 
   defp register(kind, name, meta, acc) when is_atom(name) and not is_nil(name) do
     [{{kind, inspect(name)}, meta[:line]} | acc]
@@ -271,6 +297,33 @@ defmodule CredoSnowplow.GlobalStateWithAsync do
       line_no: line,
       trigger: name,
       message: "#{name} changes the VM working directory. Use absolute paths or pass cd: to System.cmd/3."
+    )
+  end
+
+  defp issue(meta, {:telemetry, id}, line) do
+    format_issue(meta,
+      line_no: line,
+      trigger: id,
+      message:
+        "Concurrent tests attach the same Telemetry handler ID #{id}. Use make_ref() and detach that reference in on_exit."
+    )
+  end
+
+  defp issue(meta, {:tcp, port, _family, _address}, line) do
+    format_issue(meta,
+      line_no: line,
+      trigger: to_string(port),
+      message:
+        "Concurrent tests listen on TCP port #{port} with overlapping addresses. Bind port 0 and read the assigned port with :inet.sockname/1."
+    )
+  end
+
+  defp issue(meta, {:tmp, path}, line) do
+    format_issue(meta,
+      line_no: line,
+      trigger: path,
+      message:
+        "Concurrent tests write #{inspect(path)} under System.tmp_dir!(). Use @tag :tmp_dir and build the path under the test context directory."
     )
   end
 
