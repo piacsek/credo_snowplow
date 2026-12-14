@@ -19,7 +19,7 @@ project uses. Each entry links to examples in the [flaky tests guide](guides/fla
 1. Add the dependency next to Credo in `mix.exs` and fetch it:
 
    ```elixir
-   {:credo_snowplow, "~> 0.1", only: [:dev, :test], runtime: false}
+   {:credo_snowplow, "~> 0.2.0", only: [:dev, :test], runtime: false}
    ```
 
    ```bash
