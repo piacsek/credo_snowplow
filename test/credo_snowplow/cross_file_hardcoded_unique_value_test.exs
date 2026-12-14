@@ -48,6 +48,50 @@ defmodule CredoSnowplow.CrossFileHardcodedUniqueValueTest do
     assert first.message =~ "test/b_test.exs"
   end
 
+  test "matches insert_all map and keyword rows by destination and configured unique field" do
+    issues =
+      run_on_users([
+        {"test/a_test.exs", async_file(~s|Repo.insert_all(MyApp.User, [%{email: "a"}, %{email: "shared"}])|)},
+        {"test/b_test.exs", async_file(~s/"users" |> Repo.insert_all([[email: "shared"]], returning: true)/)}
+      ])
+
+    assert [_, _] = issues
+    assert Enum.all?(issues, &(&1.trigger == "shared" and &1.line_no == 5))
+  end
+
+  test "matches bulk inserts against ordinary inserts, using an explicit source over the schema" do
+    issues =
+      run_on_users([
+        {"test/a_test.exs", async_file(~s|Repo.insert_all({"users", Person}, [%{email: "shared"}])|)},
+        {"test/b_test.exs", async_file(~s|insert(:user, email: "shared")|)}
+      ])
+
+    assert [_, _] = issues
+  end
+
+  test "matches integer IDs in bulk and ordinary inserts without configuration" do
+    assert [_, _] =
+             run_on([
+               {"test/a_test.exs", async_file("Repo.insert_all(MyApp.User, [[id: -5]])")},
+               {"test/b_test.exs", async_file("Repo.insert!(%User{id: -5})")}
+             ])
+  end
+
+  test "ignores unrelated tables, unconfigured fields, query sources and dynamic destinations" do
+    refute_issues(
+      run_on_users([
+        {"test/a_test.exs", async_file(~s|Repo.insert_all(User, [%{email: "shared", name: "Joe"}])|)},
+        {"test/b_test.exs",
+         async_file("""
+         Repo.insert_all(Account, [%{email: "shared"}])
+         Repo.insert_all(User, [[name: "Joe"]])
+         Repo.insert_all(User, from(u in User, select: %{email: "shared"}))
+         Repo.insert_all(destination, [%{email: "shared"}])
+         """)}
+      ])
+    )
+  end
+
   test "does not report the same literal used twice inside one file" do
     refute_issues(
       run_on_users([

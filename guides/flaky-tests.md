@@ -393,6 +393,9 @@ The second insert waits on the unique index until the first test's transaction e
 **Rule.** Values for unique columns are generated per test, never literals shared across files.
 `CredoSnowplow.CrossFileHardcodedUniqueValue` checks repeated literal IDs out of the box.
 For the factory below, set `unique_fields: %{"user" => [:email]}` if email is unique.
+This also covers `Repo.insert_all(User, [%{email: "bob@example.com"}])`. For inserts
+into an explicit table such as `"users"`, map the factory to that table with
+`owner_tables` and configure `unique_fields` under the table name.
 
 Bad:
 
@@ -412,7 +415,8 @@ user = insert(:user, email: "user#{System.unique_integer([:positive])}@example.c
 
 **Cause.** Two async tests insert a row with the same fixed id, and the second waits for the first.
 
-**Rule.** An async test lets the database assign ids. Check: `CredoSnowplow.HardcodedIdInsertInAsyncTest`.
+**Rule.** An async test lets the database assign ids. `CredoSnowplow.HardcodedIdInsertInAsyncTest`
+also checks literal lists of maps or keyword rows in `Repo.insert_all`.
 
 Bad:
 
@@ -479,11 +483,13 @@ database from more than one process.
 
 **Cause.** Shared mode is global, so concurrent tests end up on one connection. A direct
 checkout can also interfere with a case template that manages the connection owner.
+Passing `sandbox: false` to `Sandbox.checkout` or `Sandbox.start_owner!` disables
+transaction wrapping, so writes can survive the test even if the owner stops.
 
 **Rule.** Keep the sandbox private in async tests. Other processes get access through
 `Sandbox.allow/3` or the `$callers` chain. `CredoSnowplow.SandboxModeInAsyncTest` checks
-shared mode and unboxed execution. Set `check_checkout: true` to reserve checkout for the
-case template.
+shared mode, unboxed execution and disabled transactions. Set `check_checkout: true` to reserve
+checkout for the case template.
 
 Bad:
 
