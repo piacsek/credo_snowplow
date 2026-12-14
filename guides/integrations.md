@@ -1,0 +1,100 @@
+# Choose checks by integration
+
+Start with the parts of your codebase you want to check. Snowplow reads source code.
+You can use the ExUnit checks without installing Ecto, Phoenix or any other integration.
+Each link opens the matching example in the flaky tests guide.
+
+Use the `CredoSnowplow` prefix in `.credo.exs`, for example `CredoSnowplow.NoSleepInTests`.
+See the [setup instructions](../README.md) for file scopes and configuration.
+A **Configure** label means the check needs project settings before it can run.
+A **Policy** label marks a choice that depends on your team's conventions or infrastructure.
+
+## Elixir and ExUnit
+
+| Check | When to use it |
+| --- | --- |
+| [`EmptyOrUnimplementedTest`](flaky-tests.md#write-the-test-or-delete-it) | Catch empty test bodies and unfinished declarations. |
+| [`NoSleepInTests`](flaky-tests.md#wait-on-the-event-never-sleep) | Replace fixed sleeps with a completion signal. |
+| [`ShortBarrierTimeout`](flaky-tests.md#never-wait-less-than-one-second) | Check explicit waits in ExUnit and LiveView tests. Set `min_timeout` in milliseconds for your runners. |
+| [`EmptyCaptureWithAsync`](flaky-tests.md#never-assert-an-empty-or-exact-log-capture-in-async-tests) | Avoid empty or exact captures when concurrent tests can write to the log or stderr. |
+| [`RefuteShortLiteralMatch`](flaky-tests.md#never-refute-a-short-literal-against-a-whole-page) | **Policy** Focus negative assertions on a field or element. Tune literal limits for your output. |
+| [`UnseededRandomInTest`](flaky-tests.md#pin-the-seed-of-any-random-pick-in-a-test) | Make random test inputs reproducible with a local seed or explicit cases. |
+| [`NoRandomFactoryValues`](flaky-tests.md#keep-factories-deterministic) | **Policy** Scope to factories and support files where fixture defaults must be deterministic. |
+| [`RemOfUniqueInteger`](flaky-tests.md#never-fold-a-unique-integer-into-a-small-range) | Keep generated identities distinct across concurrent tests. |
+| [`StructTermSort`](flaky-tests.md#sort-dates-with-their-module) | Check date and time comparisons. Set `date_field_pattern` if your field names differ. |
+| [`NoBareTaskStart`](flaky-tests.md#run-background-work-under-a-supervisor) | Supervise background work. A project supervisor helper is optional. |
+
+## Shared VM state and Mix
+
+| Check | When to use it |
+| --- | --- |
+| [`EnvWriteWithoutRestore`](flaky-tests.md#restore-every-environment-write-after-the-test) | Restore application or system settings even when a test fails. |
+| [`PutEnvWithAsync`](flaky-tests.md#never-write-global-state-in-async-files) | Keep `Application.put_env` out of concurrent tests. |
+| [`GlobalStateWithAsync`](flaky-tests.md#never-write-global-state-in-async-files) | Check other global writes. Add project functions to `sync_only` as `{Module, :function, arity}`. |
+| [`GlobalLoggerLevel`](flaky-tests.md#never-change-the-global-log-level) | Avoid changing the log level for every process. |
+| [`MixShellOutsideHelper`](flaky-tests.md#set-the-mix-shell-only-through-a-restoring-helper) | Use a restoring helper for Mix task tests. Scope the check outside its implementation. |
+
+## Clocks and time control
+
+| Check | When to use it |
+| --- | --- |
+| [`DirectWallClockRead`](flaky-tests.md#read-time-through-one-clock-module) | Find direct wall-clock reads in application code or factories. Exclude the real clock implementation. |
+| [`MixedFrozenAndWallClock`](flaky-tests.md#never-mix-a-frozen-clock-with-the-wall-clock) | **Configure** Supply a `freeze_helper`, a Mox `clock_mock` or both. A helper alone works without Mox. |
+| [`PartialClockStub`](flaky-tests.md#freeze-the-whole-clock-through-one-helper) | **Configure** Supply the Mox `clock_mock` and every callback signature in `clock_callbacks`, including distinct arities. |
+| [`PassthroughClockStub`](flaky-tests.md#freeze-the-whole-clock-through-one-helper) | **Configure** Supply the Mox `clock_mock` to find callbacks that still return wall time. |
+
+## Mox, Mock and meck
+
+| Check | When to use it |
+| --- | --- |
+| [`MoxWithoutVerification`](flaky-tests.md#verify-mox-expectations) | Check files that directly import Mox for `setup :verify_on_exit!`. |
+| [`MockWithAsync`](flaky-tests.md#replace-module-swapping-mocks-with-mox) | Keep Mock imports out of async tests. |
+| [`NoNewMockImport`](flaky-tests.md#replace-module-swapping-mocks-with-mox) | **Policy** Choose this when migrating away from Mock and meck, including in synchronous tests. |
+| [`NoMocks`](flaky-tests.md#keep-test-doubles-out-of-production-configuration) | **Policy** Scope to configuration files that should never reference modules ending in `.Mock` or `.Mox`. Include `config/` in Credo's top-level files. |
+
+## Ecto SQL sandbox and fixtures
+
+| Check | When to use it |
+| --- | --- |
+| [`SandboxModeInAsyncTest`](flaky-tests.md#leave-sandbox-checkout-and-mode-to-the-case-template) | Check shared mode and unboxed execution. Enable `check_checkout` when the case template owns checkout. |
+| [`NoRawUnboxedRun`](flaky-tests.md#commit-outside-the-sandbox-only-through-a-cleanup-helper) | Check direct unboxed writes. Configure commit wrappers to catch their use in async modules too. |
+| [`OnExitDb`](flaky-tests.md#keep-the-database-and-feature-flags-out-of-exit-callbacks) | Check database and flag access after test exit. Only the callback of a recognized commit wrapper is exempt. |
+| [`SeedsInAsyncTest`](flaky-tests.md#keep-full-seeds-out-of-async-tests) | Check seed scripts. Supply `seeds_module` and `seed_function` together to recognize project entry points. |
+| [`HardcodedIdInsertInAsyncTest`](flaky-tests.md#never-insert-a-fixed-id-in-an-async-test) | Detect fixed integer IDs in repo and factory inserts that can collide with generated IDs. |
+| [`CrossFileHardcodedUniqueValue`](flaky-tests.md#never-reuse-a-literal-unique-value-across-async-files) | Detect repeated IDs across async files. Map factories and unique fields to cover project constraints. |
+| [`GetOrInsertSharedReferenceRow`](flaky-tests.md#seed-shared-reference-rows-once) | **Configure** Set `catalog_schemas` to the shared reference schemas seeded before the suite. |
+| [`OrderByWithoutTieBreaker`](flaky-tests.md#break-ties-when-ordering-by-a-timestamp) | **Policy** Check timestamp ordering where equal values need a stable tie-breaker. |
+
+## PostgreSQL
+
+| Check | When to use it |
+| --- | --- |
+| [`DdlInAsyncTest`](flaky-tests.md#keep-schema-changes-and-table-locks-out-of-async-tests) | Find schema changes and table locks in async tests that share a database. |
+| [`ConstantAdvisoryLock`](flaky-tests.md#derive-advisory-lock-keys-from-the-record) | **Policy** Check transaction advisory locks intended to protect individual records. |
+| [`ArrayAggWithoutOrder`](flaky-tests.md#order-inside-sql-aggregates) | **Policy** Check SQL aggregates when consumers rely on the order of the result. |
+
+## Phoenix LiveView
+
+| Check | When to use it |
+| --- | --- |
+| [`AssertPatchAfterRenderPatch`](flaky-tests.md#assert-the-patch-the-page-pushes) | Avoid consuming a stale patch notification in a navigation assertion. |
+| [`LiveViewEndsWithPendingExpect`](flaky-tests.md#never-end-a-liveview-test-with-an-expectation-pending) | Use with Mox when an expectation may run after a LiveView mounts. |
+| [`NoBareTaskInLiveView`](flaky-tests.md#never-start-a-bare-task-in-a-liveview) | Prefer LiveView-managed tasks. Add project wrappers to `task_helpers` as `{Module, :function}` pairs. |
+| [`UncheckedRenderAsync`](flaky-tests.md#wait-for-async-work-through-one-checked-helper) | Check local `render_async` calls for unchecked failures. Optionally name a checked wrapper with `render_async_helper`. |
+
+## FunWithFlags
+
+| Check | When to use it |
+| --- | --- |
+| [`FunWithFlagsWriteWithAsync`](flaky-tests.md#never-write-global-state-in-async-files) | Use when concurrent tests write shared flag rows. Set `flag_module` for an API-compatible wrapper. |
+
+## Oban Pro
+
+| Check | When to use it |
+| --- | --- |
+| [`ObanUniqueConflictWithoutPinnedTime`](flaky-tests.md#pin-the-time-behind-unique-job-conflicts) | **Policy** Scope to conflict tests for the Smart engine with finite uniqueness periods. Pin the same `inserted_at` on both inserts. |
+
+The Oban check recognizes conflict assertions in the test source. It cannot determine the
+engine or the worker's uniqueness options. Exclude workers using `period: :infinity` and tests
+for unrelated `conflict?` fields. Set `clock_mock` only if the worker derives `inserted_at`
+from that clock.

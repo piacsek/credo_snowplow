@@ -1,33 +1,25 @@
 # Flaky tests
 
-Rules that keep an Elixir test suite deterministic: ExUnit, the Ecto SQL sandbox on Postgres,
-Phoenix LiveView, Oban and Mox. Each rule comes from a cause of random failures seen in a large
-suite, and each one can be enforced by a lint check (a custom Credo check, for example) or by a CI
-job. Where `credo_snowplow` ships a check for a rule, the rule names it; the rules hold without them.
+Find the symptom in this guide, or [choose checks by integration](integrations.md).
+The examples use sample application modules. Substitute your own dependencies, wrappers
+and test setup. A named check covers the indicated pattern where it appears in source.
 
-[`usage-rules.md`](https://github.com/piacsek/credo_snowplow/blob/main/usage-rules.md) is the same
-list in one line per rule, for coding agents.
-
-Escape hatches in examples carry a comment of the form `# TICKET-123: reason` on the line above.
+The [agent rules](https://github.com/piacsek/credo_snowplow/blob/main/usage-rules.md)
+collect portable guidance. [Optional team policies](#optional-team-policies) cover
+additional safeguards you can adopt separately.
 
 ## Contents
 
-1. [CI and guardrails](#ci-and-guardrails)
-   - [Run every custom check](#run-every-custom-check)
-   - [Let exclusion lists only shrink](#let-exclusion-lists-only-shrink)
-   - [Justify every escape hatch with a ticket](#justify-every-escape-hatch-with-a-ticket)
-   - [Stress changed test files and fail closed](#stress-changed-test-files-and-fail-closed)
-   - [Record flake history and script retries](#record-flake-history-and-script-retries)
-   - [Isolate tests that run migrations](#isolate-tests-that-run-migrations)
-2. [Time and clocks](#time-and-clocks)
+1. [Time and clocks](#time-and-clocks)
    - [Read time through one clock module](#read-time-through-one-clock-module)
    - [Make every today helper read the clock](#make-every-today-helper-read-the-clock)
    - [Freeze the whole clock through one helper](#freeze-the-whole-clock-through-one-helper)
    - [Never mix a frozen clock with the wall clock](#never-mix-a-frozen-clock-with-the-wall-clock)
    - [Pin the time behind unique job conflicts](#pin-the-time-behind-unique-job-conflicts)
-3. [Shared rows and database locks](#shared-rows-and-database-locks)
+2. [Shared rows and database locks](#shared-rows-and-database-locks)
    - [Keep full seeds out of async tests](#keep-full-seeds-out-of-async-tests)
    - [Keep schema changes and table locks out of async tests](#keep-schema-changes-and-table-locks-out-of-async-tests)
+   - [Isolate tests that run migrations](#isolate-tests-that-run-migrations)
    - [Derive advisory lock keys from the record](#derive-advisory-lock-keys-from-the-record)
    - [Commit outside the sandbox only through a cleanup helper](#commit-outside-the-sandbox-only-through-a-cleanup-helper)
    - [Never reuse a literal unique value across async files](#never-reuse-a-literal-unique-value-across-async-files)
@@ -36,23 +28,25 @@ Escape hatches in examples carry a comment of the form `# TICKET-123: reason` on
    - [Seed shared reference rows once](#seed-shared-reference-rows-once)
    - [Leave sandbox checkout and mode to the case template](#leave-sandbox-checkout-and-mode-to-the-case-template)
    - [Run background work under a supervisor](#run-background-work-under-a-supervisor)
-4. [Assertions that match by accident](#assertions-that-match-by-accident)
+3. [Assertions that match by accident](#assertions-that-match-by-accident)
    - [Never refute a short literal against a whole page](#never-refute-a-short-literal-against-a-whole-page)
-5. [LiveView waits and background work](#liveview-waits-and-background-work)
+4. [Test bodies, LiveView and background work](#test-bodies-liveview-and-background-work)
+   - [Write the test or delete it](#write-the-test-or-delete-it)
    - [Wait for async work through one checked helper](#wait-for-async-work-through-one-checked-helper)
    - [Never wait less than one second](#never-wait-less-than-one-second)
    - [Wait for a confirmed action before reading its effects](#wait-for-a-confirmed-action-before-reading-its-effects)
    - [Assert the patch the page pushes](#assert-the-patch-the-page-pushes)
    - [Never start a bare task in a LiveView](#never-start-a-bare-task-in-a-liveview)
+   - [Never end a LiveView test with an expectation pending](#never-end-a-liveview-test-with-an-expectation-pending)
    - [Wait on the event, never sleep](#wait-on-the-event-never-sleep)
-6. [Ordering and randomness](#ordering-and-randomness)
+5. [Ordering and randomness](#ordering-and-randomness)
    - [Break ties when ordering by a timestamp](#break-ties-when-ordering-by-a-timestamp)
    - [Sort dates with their module](#sort-dates-with-their-module)
    - [Order inside SQL aggregates](#order-inside-sql-aggregates)
    - [Never pick a row by position from an unordered query](#never-pick-a-row-by-position-from-an-unordered-query)
    - [Keep factories deterministic](#keep-factories-deterministic)
    - [Pin the seed of any random pick in a test](#pin-the-seed-of-any-random-pick-in-a-test)
-7. [Global state](#global-state)
+6. [Global state](#global-state)
    - [Never assert an empty or exact log capture in async tests](#never-assert-an-empty-or-exact-log-capture-in-async-tests)
    - [Never change the global log level](#never-change-the-global-log-level)
    - [Replace module-swapping mocks with Mox](#replace-module-swapping-mocks-with-mox)
@@ -60,106 +54,23 @@ Escape hatches in examples carry a comment of the form `# TICKET-123: reason` on
    - [Restore every environment write after the test](#restore-every-environment-write-after-the-test)
    - [Set the Mix shell only through a restoring helper](#set-the-mix-shell-only-through-a-restoring-helper)
    - [Choose Mox and Req.Test modes from the test context](#choose-mox-and-req-test-modes-from-the-test-context)
+   - [Verify Mox expectations](#verify-mox-expectations)
+   - [Keep test doubles out of production configuration](#keep-test-doubles-out-of-production-configuration)
    - [Keep the database and feature flags out of exit callbacks](#keep-the-database-and-feature-flags-out-of-exit-callbacks)
-8. [Skipped and quarantined tests](#skipped-and-quarantined-tests)
-   - [Write the test or delete it](#write-the-test-or-delete-it)
+7. [Optional team policies](#optional-team-policies)
+   - [Run every custom check](#run-every-custom-check)
+   - [Let exclusion lists only shrink](#let-exclusion-lists-only-shrink)
+   - [Justify every escape hatch with a ticket](#justify-every-escape-hatch-with-a-ticket)
+   - [Stress changed test files and fail closed](#stress-changed-test-files-and-fail-closed)
+   - [Record flake history and script retries](#record-flake-history-and-script-retries)
    - [Quarantine with a ticket instead of skipping](#quarantine-with-a-ticket-instead-of-skipping)
    - [Run quarantined tests every night](#run-quarantined-tests-every-night)
-   - [Never end a LiveView test with an expectation pending](#never-end-a-liveview-test-with-an-expectation-pending)
-
-## CI and guardrails
-
-The checks that keep every other rule honest. Without them a check can exist and never run, and a
-quick `async: false`, skip tag or sleep hides a flake without a trace.
-
-### Run every custom check
-
-**Symptom.** A custom check is in the repository, its tests pass, and the violations it targets
-keep landing.
-
-**Cause.** The check was never added to the lint configuration (`.credo.exs`), so it never ran.
-
-**Rule.** A CI step lists every check module in the checks folder and fails when one is not wired
-in the lint configuration. Delete a check you do not want instead of leaving it unwired.
-
-### Let exclusion lists only shrink
-
-**Symptom.** A rule is "enforced", yet new code breaks it because the file it lives in was on the
-list of files the check ignores.
-
-**Cause.** A new check starts with a baseline of files that already break it. Nothing stops that
-baseline from growing.
-
-**Rule.** CI compares each check's list of excluded files with the main branch and fails when a
-file is added. Fixing a file removes it from the list.
-
-### Justify every escape hatch with a ticket
-
-**Symptom.** A flaky test "goes away" after a change, and nobody can say why it was flaky.
-
-**Cause.** `async: false`, a skip or timeout tag, a sleep or a lint-disable comment silences the
-flake for free.
-
-**Rule.** Explain exceptions so that another developer can revisit them. For projects that
-track exceptions with tickets, CI can require a comment like `# TICKET-123: reason` above
-a new skip or timeout tag, a sleep, a lint exception or a test marked `async: false`.
-
-### Stress changed test files and fail closed
-
-**Symptom.** A new flaky test passes review and CI, then fails once a week on the main branch.
-
-**Cause.** One green run proves little. A stress job that repeats the changed files helps, but if it
-skips silently on errors (no files found, a compile error, a missing database), it reports success
-without having run anything.
-
-**Rule.** For every pull request, run each changed test file many times, for example with
-`mix test --repeat-until-failure 50 <files>` (Elixir 1.17 or later). The job fails when it cannot
-determine or run the files. Only "there are no changed test files" counts as a pass without running.
-
-### Record flake history and script retries
-
-**Symptom.** The same test is reported flaky again and again, each time as if new.
-
-**Cause.** Flaky test reports carry no history, and CI retries are ad hoc, so failures that a retry
-hid are lost.
-
-**Rule.** Every flaky test report records how often the test failed and in which runs. Retries are
-a script with its own tests, not hand edits to the workflow, and every retried failure is recorded.
-
-### Isolate tests that run migrations
-
-**Symptom.** Tests across the suite fail with lock timeouts or with missing or extra columns while
-one test file is running.
-
-**Cause.** Running a migration against a shared test database can lock tables or change the
-schema while other tests are using it.
-
-**Rule.** Test application behavior against the migrated schema. If the migration itself
-needs a test, run it against a separate disposable database.
-
-Bad:
-
-```elixir
-test "adds the status column" do
-  Ecto.Migrator.up(Repo, 20_260_101_000_000, MyApp.Repo.Migrations.AddStatusToOrders)
-  assert %{rows: [[1]]} = Repo.query!("SELECT 1 FROM information_schema.columns WHERE column_name = 'status'")
-end
-```
-
-Good:
-
-```elixir
-test "orders default to pending" do
-  order = insert(:order)
-  assert Repo.reload!(order).status == :pending
-end
-```
 
 ## Time and clocks
 
-Tests that pass until the calendar moves. Every rule here assumes one clock module the whole app
-reads time through (for example `MyApp.Clock`, backed by a Mox mock in tests) and one freeze
-helper that sets every clock function from a single instant:
+Pass the instant into the code under test or read time through a clock that tests can control.
+These examples use a clock backed by a Mox mock. The freeze helper sets both callbacks from
+one instant.
 
 ```elixir
 def freeze_clock!(%DateTime{} = instant) do
@@ -299,7 +210,9 @@ either side of a bucket boundary get different keys and the expected conflict ne
 with `period: :infinity` have no bucket and are not affected.
 
 **Rule.** A test that expects a unique-job conflict pins the timestamp the uniqueness check reads,
-giving both inserts the same instant. Check: `CredoSnowplow.ObanUniqueConflictWithoutPinnedTime`.
+giving both inserts the same instant. Scope `CredoSnowplow.ObanUniqueConflictWithoutPinnedTime`
+to tests for workers that use these buckets. The check recognizes conflict assertions in
+the test source and cannot infer the configured engine or uniqueness period.
 
 Bad:
 
@@ -342,7 +255,9 @@ timeout (`57014`, query canceled) or a deadlock (`40P01`), on a test that did no
 **Cause.** Full seeds write fixed unique keys inside the async test's open transaction, so every
 concurrent writer of those keys waits until that test ends.
 
-**Rule.** Full seeds run only in a file with `async: false`. Check: `CredoSnowplow.SeedsInAsyncTest`.
+**Rule.** Run full seeds synchronously. `CredoSnowplow.SeedsInAsyncTest` recognizes seed
+scripts under `priv/repo*/`. To check the calls below, set `seeds_module: MyApp.Seeds`
+and `seed_function: :run` together.
 
 Bad:
 
@@ -396,6 +311,35 @@ setup %{account: account} do
 end
 ```
 
+### Isolate tests that run migrations
+
+**Symptom.** Tests across the suite fail with lock timeouts or with missing or extra columns while
+one test file is running.
+
+**Cause.** Running a migration against a shared test database can lock tables or change the
+schema while other tests are using it.
+
+**Rule.** Test application behavior against the migrated schema. If the migration itself
+needs a test, run it against a separate disposable database.
+
+Bad:
+
+```elixir
+test "adds the status column" do
+  Ecto.Migrator.up(Repo, 20_260_101_000_000, MyApp.Repo.Migrations.AddStatusToOrders)
+  assert %{rows: [[1]]} = Repo.query!("SELECT 1 FROM information_schema.columns WHERE column_name = 'status'")
+end
+```
+
+Good:
+
+```elixir
+test "orders default to pending" do
+  order = insert(:order)
+  assert Repo.reload!(order).status == :pending
+end
+```
+
 ### Derive advisory lock keys from the record
 
 **Symptom.** Tests of unrelated records time out (`57014`) on the same `SELECT pg_advisory_xact_lock`.
@@ -403,8 +347,8 @@ end
 **Cause.** A transaction-level advisory lock is held until the transaction ends, which in a sandbox
 test is the end of the test. With a constant key, every concurrent test serializes on it.
 
-**Rule.** `pg_advisory_xact_lock` takes a key derived from the record it protects, never a
-constant. Check: `CredoSnowplow.ConstantAdvisoryLock`.
+**Rule.** When locking a single record, derive the key from that record. A constant key
+can be appropriate for deliberately global coordination. Check: `CredoSnowplow.ConstantAdvisoryLock`.
 
 Bad:
 
@@ -425,8 +369,10 @@ Repo.query!("SELECT pg_advisory_xact_lock($1)", [:erlang.phash2({:invoice, invoi
 **Cause.** Race tests commit rows outside the sandbox (with `Ecto.Adapters.SQL.Sandbox.unboxed_run/2`)
 so two processes can see them. Those rows outlive the test.
 
-**Rule.** Commit outside the sandbox only through one helper that records what it committed and
-deletes it when the test ends. Check: `CredoSnowplow.NoRawUnboxedRun`.
+**Rule.** Use a wrapper for committed writes and arrange cleanup for those rows, including
+any changes made by triggers. `CredoSnowplow.NoRawUnboxedRun` flags direct calls. Set
+`commit_helper_module: MyApp.RaceHelpers` and `commit_helpers: [:commit!]` to also flag
+the example wrapper in async tests. The check cannot verify cleanup.
 
 Bad:
 
@@ -438,6 +384,7 @@ Good:
 
 ```elixir
 account = MyApp.RaceHelpers.commit!(fn -> Repo.insert!(%Account{name: "race"}) end)
+on_exit(fn -> MyApp.RaceHelpers.commit!(fn -> Repo.delete!(account) end) end)
 ```
 
 ### Never reuse a literal unique value across async files
@@ -448,7 +395,8 @@ account = MyApp.RaceHelpers.commit!(fn -> Repo.insert!(%Account{name: "race"}) e
 The second insert waits on the unique index until the first test's transaction ends.
 
 **Rule.** Values for unique columns are generated per test, never literals shared across files.
-Check: `CredoSnowplow.CrossFileHardcodedUniqueValue`.
+`CredoSnowplow.CrossFileHardcodedUniqueValue` checks repeated literal IDs out of the box.
+For the factory below, set `unique_fields: %{"user" => [:email]}` if email is unique.
 
 Bad:
 
@@ -608,9 +556,32 @@ Good:
 refute has_element?(view, "#member-#{bob.id}")
 ```
 
-## LiveView waits and background work
+## Test bodies, LiveView and background work
 
-The test looks before the page has finished its work.
+### Write the test or delete it
+
+**Symptom.** The test list reads as coverage, but some entries have no body or cover removed code.
+
+**Cause.** Empty and dead tests sit behind skip or `:not_implemented` tags. A `test/1` with only a
+name always fails and is tagged `:not_implemented`, so projects exclude that tag and forget it.
+
+**Rule.** A test without a body is rejected. Write it or delete it. Check: `CredoSnowplow.EmptyOrUnimplementedTest`.
+
+Bad:
+
+```elixir
+test "refunds a partial payment"
+```
+
+Good:
+
+```elixir
+test "refunds a partial payment" do
+  payment = insert(:payment, amount: 1_000)
+  assert {:ok, refund} = Payments.refund(payment, 400)
+  assert refund.amount == 400
+end
+```
 
 ### Wait for async work through one checked helper
 
@@ -745,6 +716,40 @@ def handle_async(:invite, {:ok, sent}, socket) do
 end
 ```
 
+### Never end a LiveView test with an expectation pending
+
+**Symptom.** A Mox expectation is reported unmet in some runs, or the mock is called after the
+test ended.
+
+**Cause.** The test ended right after `live(conn, path)` mounted the page, while the work that
+satisfies the expectation was still running.
+
+**Rule.** A test that sets a Mox `expect` and mounts a LiveView waits for the expected call (a
+message from the expectation, or `render_async`) before it ends. Check: `CredoSnowplow.LiveViewEndsWithPendingExpect`.
+
+Bad:
+
+```elixir
+test "mounting sends the welcome email", %{conn: conn} do
+  expect(MyApp.MailerMock, :deliver, fn _email -> {:ok, %{}} end)
+  {:ok, _view, _html} = live(conn, ~p"/welcome")
+end
+```
+
+Good:
+
+```elixir
+test "mounting sends the welcome email", %{conn: conn} do
+  test_pid = self()
+  expect(MyApp.MailerMock, :deliver, fn email ->
+    send(test_pid, {:delivered, email})
+    {:ok, %{}}
+  end)
+  {:ok, _view, _html} = live(conn, ~p"/welcome")
+  assert_receive {:delivered, _email}, 1_000
+end
+```
+
 ### Wait on the event, never sleep
 
 **Symptom.** A test with `Process.sleep(500)` fails on a loaded runner.
@@ -825,7 +830,8 @@ Enum.sort_by(invoices, & &1.due_on, Date)
 **Cause.** `array_agg`, `string_agg` and `json_agg` return elements in whatever order the query
 plan produced them.
 
-**Rule.** Every `array_agg`, `string_agg` and `json_agg` has an `ORDER BY` inside the call.
+**Rule.** When order matters, put `ORDER BY` inside the aggregate call. This also applies
+to `jsonb_agg`.
 Check: `CredoSnowplow.ArrayAggWithoutOrder`.
 
 Bad:
@@ -986,9 +992,10 @@ end
 **Cause.** `Mock` and `:meck` replace a module for every process in the VM. A late caller from
 another test hits the replacement or crashes the restore.
 
-**Rule.** No new use of `Mock`, `with_mock`, `test_with_mock` or `:meck`. Put a behaviour in front
-of the dependency and mock it with Mox. Checks: `CredoSnowplow.NoNewMockImport`,
-`CredoSnowplow.MockWithAsync`.
+**Rule.** Keep module replacement out of async tests. `CredoSnowplow.MockWithAsync`
+checks for imports of Mock. Teams moving away from module replacement can use
+`CredoSnowplow.NoNewMockImport` to flag new uses in synchronous tests too. One alternative
+is to put a behaviour in front of the dependency and mock it with Mox.
 
 Bad:
 
@@ -1015,6 +1022,9 @@ name, and every concurrent test sees it.
 **Rule.** No writes to global state in `async: true` files. Pass the value in as an argument or an
 option, or move the test to a sync file that restores it. Checks: `CredoSnowplow.GlobalStateWithAsync`,
 `CredoSnowplow.PutEnvWithAsync`, `CredoSnowplow.FunWithFlagsWriteWithAsync`.
+For flags stored in shared rows, scope updates to a distinct actor with `for_actor:`
+or keep global and group writes in synchronous tests. Set `flag_module` for a wrapper
+that exposes `enable`, `disable` and `clear`.
 
 Bad:
 
@@ -1069,8 +1079,9 @@ come.
 
 **Cause.** `Mix.shell/1` is global. A file set it to `Mix.Shell.Process` and never put it back.
 
-**Rule.** Set the Mix shell only through one helper that restores the previous shell in `on_exit`.
-Check: `CredoSnowplow.MixShellOutsideHelper`.
+**Rule.** Use a helper that restores the previous shell in `on_exit`.
+`CredoSnowplow.MixShellOutsideHelper` flags direct writes even when paired with a restore.
+Keep the helper implementation outside the checked test files.
 
 Bad:
 
@@ -1084,47 +1095,66 @@ end
 Good:
 
 ```elixir
-setup do
-  previous = Mix.shell()
-  Mix.shell(Mix.Shell.Process)
-  on_exit(fn -> Mix.shell(previous) end)
-  :ok
+# test/support/shell_helpers.ex
+defmodule MyApp.ShellHelpers do
+  def use_process(_context) do
+    previous = Mix.shell()
+    Mix.shell(Mix.Shell.Process)
+    ExUnit.Callbacks.on_exit(fn -> Mix.shell(previous) end)
+    :ok
+  end
 end
+
+# In the test module
+setup {MyApp.ShellHelpers, :use_process}
 ```
 
 ### Choose Mox and Req.Test modes from the test context
 
-**Symptom.** A Mox or `Req.Test` stub raises in the test that runs after a global-mode test,
-saying the mock is in global (shared) mode.
-
-**Cause.** A file switched Mox or `Req.Test` to global (shared) mode. Both go back to private mode
-when the test process that set it exits, but `Req.Test`, and Mox on nimble_ownership before 1.0.3,
-only do so once they process that exit, so the next test can start while the mode is still global.
-Global mode cannot be used with `async: true`.
-
-**Rule.** Keep nimble_ownership at 1.0.3 or later, so Mox is back in private mode before the next
-test can call it. `Req.Test` ships its own copy of that code without the fix, so a brief window
-remains; it did not show up in 15,000 tries, and a test that sets shared mode can close it by
-setting private mode again in `on_exit`. Use `setup :set_mox_from_context` and
-`setup {Req.Test, :set_req_test_from_context}`, which pick private mode in `async: true` files.
-Give other processes access with `Mox.allow/3` or `Req.Test.allow/3`.
-
-```bash
-mix deps.update nimble_ownership
-```
-
-`mix.lock` then pins nimble_ownership at 1.0.3 or later.
+Shared mocks can let concurrent tests see each other's stubs. Use the setup callback
+for the dependency you use and grant access to other processes explicitly with
+`Mox.allow/3` or `Req.Test.allow/3`. Avoid shared mode in async tests.
 
 ```elixir
+# For Mox
+setup :set_mox_from_context
+
+# For Req.Test
+setup {Req.Test, :set_req_test_from_context}
+```
+
+### Verify Mox expectations
+
+**Symptom.** A test passes even after the code stops calling an external dependency.
+
+**Cause.** The test registered an expectation without verifying it before the test ended.
+
+**Rule.** When importing Mox, register verification in the test setup.
+`CredoSnowplow.MoxWithoutVerification` looks for a direct `import Mox` and
+`setup :verify_on_exit!` in the same file. It cannot see setup injected by a case template.
+
+```elixir
+import Mox
 setup :set_mox_from_context
 setup :verify_on_exit!
 ```
 
+### Keep test doubles out of production configuration
+
+**Symptom.** A production configuration references a module that exists only in tests.
+
+**Cause.** The default client was changed to the test double in a shared config file.
+
+**Rule.** Choose the test double in test configuration. Scope `CredoSnowplow.NoMocks`
+to files that run outside tests and development. The check matches a final module segment
+of `Mock` or `Mox`, so `Acme.Client.Mock` matches and `Acme.ClientMock` does not.
+
 ```elixir
-setup do
-  Req.Test.set_req_test_to_shared()
-  on_exit(fn -> Req.Test.set_req_test_to_private() end)
-end
+# config/config.exs
+config :acme, :client, Acme.Client
+
+# config/test.exs
+config :acme, :client, Acme.Client.Mock
 ```
 
 ### Keep the database and feature flags out of exit callbacks
@@ -1161,34 +1191,65 @@ setup do
 end
 ```
 
-## Skipped and quarantined tests
+## Optional team policies
 
-A skipped test never runs again, so nobody learns when it is fixed or when it rots.
+These are examples for teams adopting additional safeguards. Snowplow does not install
+these jobs, enforce a ticket format or decide when to rerun a test. Keep any policies
+you adopt in your own project instructions and workflows.
 
-### Write the test or delete it
+### Run every custom check
 
-**Symptom.** The test list reads as coverage, but some entries have no body or cover removed code.
+**Symptom.** A custom check is in the repository, its tests pass, and the violations it targets
+keep landing.
 
-**Cause.** Empty and dead tests sit behind skip or `:not_implemented` tags. A `test/1` with only a
-name always fails and is tagged `:not_implemented`, so projects exclude that tag and forget it.
+**Cause.** The check was never added to the lint configuration (`.credo.exs`), so it never ran.
 
-**Rule.** A test without a body is rejected. Write it or delete it. Check: `CredoSnowplow.EmptyOrUnimplementedTest`.
+**Option.** Compare the checks your team expects to run against the checks enabled in
+`.credo.exs`. Allow deliberate opt-outs, especially for integrations your project does not use.
 
-Bad:
+### Let exclusion lists only shrink
 
-```elixir
-test "refunds a partial payment"
-```
+**Symptom.** A rule is "enforced", yet new code breaks it because the file it lives in was on the
+list of files the check ignores.
 
-Good:
+**Cause.** A new check starts with a baseline of files that already break it. Nothing stops that
+baseline from growing.
 
-```elixir
-test "refunds a partial payment" do
-  payment = insert(:payment, amount: 1_000)
-  assert {:ok, refund} = Payments.refund(payment, 400)
-  assert refund.amount == 400
-end
-```
+**Option.** CI compares each check's list of excluded files with the main branch and fails when a
+file is added. Fixing a file removes it from the list.
+
+### Justify every escape hatch with a ticket
+
+**Symptom.** A flaky test "goes away" after a change, and nobody can say why it was flaky.
+
+**Cause.** `async: false`, a skip or timeout tag, a sleep or a lint-disable comment silences the
+flake for free.
+
+**Option.** Explain exceptions so that another developer can revisit them. For projects that
+track exceptions with tickets, CI can require a comment like `# TICKET-123: reason` above
+a new skip or timeout tag, a sleep, a lint exception or a test marked `async: false`.
+
+### Stress changed test files and fail closed
+
+**Symptom.** A new flaky test passes review and CI, then fails once a week on the main branch.
+
+**Cause.** One green run proves little. A stress job that repeats the changed files helps, but if it
+skips silently on errors (no files found, a compile error, a missing database), it reports success
+without having run anything.
+
+**Option.** For every pull request, run each changed test file many times, for example with
+`mix test --repeat-until-failure 50 <files>` (Elixir 1.17 or later). The job fails when it cannot
+determine or run the files. Only "there are no changed test files" counts as a pass without running.
+
+### Record flake history and script retries
+
+**Symptom.** The same test is reported flaky again and again, each time as if new.
+
+**Cause.** Flaky test reports carry no history, and CI retries are ad hoc, so failures that a retry
+hid are lost.
+
+**Option.** Record the frequency and run IDs of failures in each report. Script retries
+and keep the results of every attempt.
 
 ### Quarantine with a ticket instead of skipping
 
@@ -1196,7 +1257,7 @@ end
 
 **Cause.** A bare skip tag records neither the reason for the skip nor who will revisit it.
 
-**Rule.** Record the cause and a plan to re-enable the test. One option is to track the
+**Option.** Record the cause and a plan to re-enable the test. One option is to track the
 work in a ticket and tag the test with its key. For the example below, exclude the tag
 in `test/test_helper.exs` with `ExUnit.start(exclude: [:quarantine])`.
 
@@ -1224,39 +1285,5 @@ end
 
 **Cause.** Excluded tests never run.
 
-**Rule.** Rerun excluded tests regularly. For example, a nightly CI job can run
+**Option.** Rerun excluded tests regularly. For example, a nightly CI job can run
 `mix test --only quarantine` and record each result on the corresponding ticket.
-
-### Never end a LiveView test with an expectation pending
-
-**Symptom.** A Mox expectation is reported unmet in some runs, or the mock is called after the
-test ended.
-
-**Cause.** The test ended right after `live(conn, path)` mounted the page, while the work that
-satisfies the expectation was still running.
-
-**Rule.** A test that sets a Mox `expect` and mounts a LiveView waits for the expected call (a
-message from the expectation, or `render_async`) before it ends. Check: `CredoSnowplow.LiveViewEndsWithPendingExpect`.
-
-Bad:
-
-```elixir
-test "mounting sends the welcome email", %{conn: conn} do
-  expect(MyApp.MailerMock, :deliver, fn _email -> {:ok, %{}} end)
-  {:ok, _view, _html} = live(conn, ~p"/welcome")
-end
-```
-
-Good:
-
-```elixir
-test "mounting sends the welcome email", %{conn: conn} do
-  test_pid = self()
-  expect(MyApp.MailerMock, :deliver, fn email ->
-    send(test_pid, {:delivered, email})
-    {:ok, %{}}
-  end)
-  {:ok, _view, _html} = live(conn, ~p"/welcome")
-  assert_receive {:delivered, _email}, 1_000
-end
-```
