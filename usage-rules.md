@@ -33,7 +33,7 @@ Sandbox transactions hold locks until the test ends, so a shared key or table ma
 - Generate values for unique columns per test (`System.unique_integer([:positive])`); never share a literal email, slug or subdomain across files.
 - Never insert a row with a fixed id in an async test.
 - Never write `rem(System.unique_integer(), n)`; a small range collides.
-- Read shared catalog rows (countries, plans, roles) that were seeded once before the suite; never get-or-insert them.
+- Seed shared reference rows (countries, plans, roles) once before the suite and read them with `Repo.get_by!` in tests.
 - Never call `Sandbox.checkout` or `Sandbox.mode` in an async file; the case template does it, other processes use `allow` or `$callers`.
 - Never use `Task.start` or `spawn`; run background work under a task supervisor that tests drain before they end.
 

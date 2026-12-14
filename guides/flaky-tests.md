@@ -33,7 +33,7 @@ Escape hatches in examples carry a comment of the form `# TICKET-123: reason` on
    - [Never reuse a literal unique value across async files](#never-reuse-a-literal-unique-value-across-async-files)
    - [Never insert a fixed id in an async test](#never-insert-a-fixed-id-in-an-async-test)
    - [Never fold a unique integer into a small range](#never-fold-a-unique-integer-into-a-small-range)
-   - [Seed shared catalog rows once](#seed-shared-catalog-rows-once)
+   - [Seed shared reference rows once](#seed-shared-reference-rows-once)
    - [Leave sandbox checkout and mode to the case template](#leave-sandbox-checkout-and-mode-to-the-case-template)
    - [Run background work under a supervisor](#run-background-work-under-a-supervisor)
 4. [Assertions that match by accident](#assertions-that-match-by-accident)
@@ -502,16 +502,17 @@ Good:
 code = "SCH-#{System.unique_integer([:positive])}"
 ```
 
-### Seed shared catalog rows once
+### Seed shared reference rows once
 
 **Symptom.** Lock waits or unique errors on reference data such as countries, plans or roles.
 
-**Cause.** Two async files both miss a catalog row and both insert the same key inside their
+**Cause.** Two async files both miss a shared reference row and both insert the same key inside their
 transactions.
 
-**Rule.** Shared catalog rows are seeded once, before the suite, outside the sandbox (in
-`test/test_helper.exs`, before the sandbox goes into manual mode). Tests only read them; no
-get-or-insert. Check: `CredoSnowplow.GetOrInsertCatalogRow`.
+**Rule.** Seed shared reference rows once before the suite, outside the sandbox (in
+`test/test_helper.exs`, before the sandbox goes into manual mode). Read them with `Repo.get_by!`
+so a missing seed fails immediately. Set `catalog_schemas` on
+`CredoSnowplow.GetOrInsertSharedReferenceRow` to include the schemas shared by your tests.
 
 Bad:
 

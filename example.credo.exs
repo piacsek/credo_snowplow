@@ -14,7 +14,7 @@
           {CredoSnowplow.EmptyOrUnimplementedTest, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.EnvWriteWithoutRestore, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.FunWithFlagsWriteWithAsync, [files: %{included: ["test/**/*.exs"]}]},
-          {CredoSnowplow.GetOrInsertCatalogRow, false},
+          {CredoSnowplow.GetOrInsertSharedReferenceRow, false},
           {CredoSnowplow.GlobalLoggerLevel, [files: %{included: ["lib/", "test/**/*.exs"]}]},
           {CredoSnowplow.GlobalStateWithAsync, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.HardcodedIdInsertInAsyncTest, [files: %{included: ["test/**/*.exs"]}]},

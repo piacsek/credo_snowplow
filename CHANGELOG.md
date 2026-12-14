@@ -10,6 +10,9 @@ All notable changes to this project are documented in this file. The format foll
 
 - Project modules, helper names and database uniqueness mappings now require explicit configuration.
   See [Migrating from 0.1.0](README.md#migrating-from-010) for the affected checks and examples.
+- **Breaking change.** Renamed `CredoSnowplow.GetOrInsertCatalogRow` to
+  `CredoSnowplow.GetOrInsertSharedReferenceRow`. Keep `catalog_schemas` and supply a non-empty
+  list of shared schemas. See the [migration example](README.md#migrating-the-shared-reference-row-check).
 
 ### Removed
 
