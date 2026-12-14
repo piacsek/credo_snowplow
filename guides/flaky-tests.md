@@ -35,6 +35,7 @@ additional safeguards you can adopt separately.
    - [Never refute a short literal against a whole page](#never-refute-a-short-literal-against-a-whole-page)
 4. [LiveView and background work](#liveview-and-background-work)
    - [Wait for async work through one checked helper](#wait-for-async-work-through-one-checked-helper)
+   - [Wait for a cast to finish before asserting](#wait-for-a-cast-to-finish-before-asserting)
    - [Never wait less than one second](#never-wait-less-than-one-second)
    - [Wait for a confirmed action before reading its effects](#wait-for-a-confirmed-action-before-reading-its-effects)
    - [Never start a bare task in a LiveView](#never-start-a-bare-task-in-a-liveview)
@@ -651,6 +652,15 @@ Good:
 {:ok, view, _html} = live(conn, ~p"/reports")
 assert render_async!(view) =~ "Total"
 ```
+
+### Wait for a cast to finish before asserting
+
+`CredoSnowplow.GenServerCastWithoutBarrier` looks at the statement immediately after `GenServer.cast/2`. Configure only the protocols used by the files in scope.
+
+- With `reply_tags: [export: :exported]`, a cast carrying `{:export, self()}` followed by `assert_received {:exported, _}` checks the mailbox too soon. Use `assert_receive` and pin the operation ID if the reply includes one.
+- With `ets_write_tags: [:populate_cache]`, a cast carrying `{:populate_cache, table}` followed by an assertion on `:ets.lookup(table, key)` can read stale data. Wait for a message sent after the write.
+
+A cast only confirms dispatch. An intervening statement ends the check, so verify that your synchronization actually covers the write.
 
 ### Never wait less than one second
 
