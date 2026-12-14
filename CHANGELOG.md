@@ -15,6 +15,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Removed
 
+- Removed `AssertPatchAfterRenderPatch`, `EmptyOrUnimplementedTest`, `MoxWithoutVerification`
+  and `NoMocks` to focus on intermittent failures. Delete their entries from `.credo.exs`.
 - Removed `ConfirmFormWithoutBarrier`, `NoMigrationTests` and `SkipTagRequiresTicket`.
 
 ## [0.1.0] - 2026-12-13

@@ -30,12 +30,10 @@ additional safeguards you can adopt separately.
    - [Run background work under a supervisor](#run-background-work-under-a-supervisor)
 3. [Assertions that match by accident](#assertions-that-match-by-accident)
    - [Never refute a short literal against a whole page](#never-refute-a-short-literal-against-a-whole-page)
-4. [Test bodies, LiveView and background work](#test-bodies-liveview-and-background-work)
-   - [Write the test or delete it](#write-the-test-or-delete-it)
+4. [LiveView and background work](#liveview-and-background-work)
    - [Wait for async work through one checked helper](#wait-for-async-work-through-one-checked-helper)
    - [Never wait less than one second](#never-wait-less-than-one-second)
    - [Wait for a confirmed action before reading its effects](#wait-for-a-confirmed-action-before-reading-its-effects)
-   - [Assert the patch the page pushes](#assert-the-patch-the-page-pushes)
    - [Never start a bare task in a LiveView](#never-start-a-bare-task-in-a-liveview)
    - [Never end a LiveView test with an expectation pending](#never-end-a-liveview-test-with-an-expectation-pending)
    - [Wait on the event, never sleep](#wait-on-the-event-never-sleep)
@@ -54,8 +52,6 @@ additional safeguards you can adopt separately.
    - [Restore every environment write after the test](#restore-every-environment-write-after-the-test)
    - [Set the Mix shell only through a restoring helper](#set-the-mix-shell-only-through-a-restoring-helper)
    - [Choose Mox and Req.Test modes from the test context](#choose-mox-and-req-test-modes-from-the-test-context)
-   - [Verify Mox expectations](#verify-mox-expectations)
-   - [Keep test doubles out of production configuration](#keep-test-doubles-out-of-production-configuration)
    - [Keep the database and feature flags out of exit callbacks](#keep-the-database-and-feature-flags-out-of-exit-callbacks)
 7. [Optional team policies](#optional-team-policies)
    - [Run every custom check](#run-every-custom-check)
@@ -556,32 +552,7 @@ Good:
 refute has_element?(view, "#member-#{bob.id}")
 ```
 
-## Test bodies, LiveView and background work
-
-### Write the test or delete it
-
-**Symptom.** The test list reads as coverage, but some entries have no body or cover removed code.
-
-**Cause.** Empty and dead tests sit behind skip or `:not_implemented` tags. A `test/1` with only a
-name always fails and is tagged `:not_implemented`, so projects exclude that tag and forget it.
-
-**Rule.** A test without a body is rejected. Write it or delete it. Check: `CredoSnowplow.EmptyOrUnimplementedTest`.
-
-Bad:
-
-```elixir
-test "refunds a partial payment"
-```
-
-Good:
-
-```elixir
-test "refunds a partial payment" do
-  payment = insert(:payment, amount: 1_000)
-  assert {:ok, refund} = Payments.refund(payment, 400)
-  assert refund.amount == 400
-end
-```
+## LiveView and background work
 
 ### Wait for async work through one checked helper
 
@@ -659,30 +630,6 @@ Good:
 view |> form("#confirm-archive") |> render_submit()
 assert_redirect(view, ~p"/projects")
 assert Repo.get!(Project, project.id).archived
-```
-
-### Assert the patch the page pushes
-
-**Symptom.** `assert_patch` passes even when the page never patched.
-
-**Cause.** `render_patch/2` leaves its own patch message in the test's mailbox, so the next
-`assert_patch` matches the patch the test just sent.
-
-**Rule.** After `render_patch/2`, assert on the rendered result, not with `assert_patch`. Use
-`assert_patch` only after an event that makes the page itself push a patch. Check: `CredoSnowplow.AssertPatchAfterRenderPatch`.
-
-Bad:
-
-```elixir
-render_patch(view, ~p"/items?page=2")
-assert_patch(view, ~p"/items?page=2")
-```
-
-Good:
-
-```elixir
-view |> element("a", "Next") |> render_click()
-assert_patch(view, ~p"/items?page=2")
 ```
 
 ### Never start a bare task in a LiveView
@@ -1121,40 +1068,6 @@ setup :set_mox_from_context
 
 # For Req.Test
 setup {Req.Test, :set_req_test_from_context}
-```
-
-### Verify Mox expectations
-
-**Symptom.** A test passes even after the code stops calling an external dependency.
-
-**Cause.** The test registered an expectation without verifying it before the test ended.
-
-**Rule.** When importing Mox, register verification in the test setup.
-`CredoSnowplow.MoxWithoutVerification` looks for a direct `import Mox` and
-`setup :verify_on_exit!` in the same file. It cannot see setup injected by a case template.
-
-```elixir
-import Mox
-setup :set_mox_from_context
-setup :verify_on_exit!
-```
-
-### Keep test doubles out of production configuration
-
-**Symptom.** A production configuration references a module that exists only in tests.
-
-**Cause.** The default client was changed to the test double in a shared config file.
-
-**Rule.** Choose the test double in test configuration. Scope `CredoSnowplow.NoMocks`
-to files that run outside tests and development. The check matches a final module segment
-of `Mock` or `Mox`, so `Acme.Client.Mock` matches and `Acme.ClientMock` does not.
-
-```elixir
-# config/config.exs
-config :acme, :client, Acme.Client
-
-# config/test.exs
-config :acme, :client, Acme.Client.Mock
 ```
 
 ### Keep the database and feature flags out of exit callbacks

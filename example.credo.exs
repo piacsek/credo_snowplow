@@ -10,8 +10,6 @@
           # {CredoSnowplow.ArrayAggWithoutOrder, [files: %{included: ["lib/"]}]},
           # Flag PostgreSQL advisory locks that serialize work on one fixed key.
           # {CredoSnowplow.ConstantAdvisoryLock, [files: %{included: ["lib/"]}]},
-          # Keep Mock and Mox modules out of deployed config. Also add "config/" to top-level files.included.
-          # {CredoSnowplow.NoMocks, [files: %{included: ["config/"], excluded: ["config/dev.exs", "config/test.exs"]}]},
           # Ban Mock and :meck in tests. Exclude legacy files during migration.
           # {CredoSnowplow.NoNewMockImport, [files: %{included: ["test/"]}]},
           # Require deterministic factory values in test support.
@@ -34,12 +32,10 @@
           # {CredoSnowplow.PassthroughClockStub, [files: %{included: ["test/**/*.exs"]}, clock_mock: Acme.Clock.Mock]},
 
           # Baseline checks.
-          {CredoSnowplow.AssertPatchAfterRenderPatch, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.CrossFileHardcodedUniqueValue, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.DdlInAsyncTest, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.DirectWallClockRead, [files: %{included: ["lib/", "test/support/"]}]},
           {CredoSnowplow.EmptyCaptureWithAsync, [files: %{included: ["test/**/*.exs"]}]},
-          {CredoSnowplow.EmptyOrUnimplementedTest, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.EnvWriteWithoutRestore, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.FunWithFlagsWriteWithAsync, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.GlobalLoggerLevel, [files: %{included: ["lib/", "test/**/*.exs"]}]},
@@ -48,7 +44,6 @@
           {CredoSnowplow.LiveViewEndsWithPendingExpect, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.MixShellOutsideHelper, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.MockWithAsync, [files: %{included: ["test/**/*.exs"]}]},
-          {CredoSnowplow.MoxWithoutVerification, [files: %{included: ["test/**/*.exs"]}]},
           {CredoSnowplow.NoBareTaskInLiveView, [files: %{included: ["lib/"]}]},
           {CredoSnowplow.NoBareTaskStart, [files: %{included: ["lib/"]}]},
           {CredoSnowplow.NoRawUnboxedRun, [files: %{included: ["test/**/*.exs"]}]},

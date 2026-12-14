@@ -6,7 +6,6 @@ for examples and prerequisites.
 
 ## Test inputs and time
 
-- Give every test a body that verifies observable behavior.
 - Prefer explicit cases and predictable fixture defaults. When random inputs matter, make the case reproducible and record the seed.
 - Pass time as an argument or use the project's controllable clock. Derive relative dates from the same instant as the code under test.
 - When freezing time, cover each clock callback and arity. Avoid stubs that delegate back to the system clock.
@@ -18,7 +17,7 @@ for examples and prerequisites.
 - Supervise background work and await or stop it before releasing test resources.
 - Keep global mutations out of async tests. In synchronous tests, restore application and system environment values, log levels and the Mix shell even if an assertion fails. Delete keys that were previously unset.
 - Assert on distinctive messages or specific fields. Output captured during concurrent tests can include unrelated activity.
-- Keep module replacement out of concurrent tests. With Mox, verify expectations on exit and wait for any process that must satisfy them.
+- Keep module replacement out of concurrent tests. Wait for background processes to satisfy Mox expectations before the test ends.
 
 ## Databases, fixtures and jobs
 
@@ -35,5 +34,4 @@ for examples and prerequisites.
 
 - Use `start_async` or `assign_async` for work owned by the view. Wait for completion and check for failures.
 - Wait for the effect of a queued action before reading the database or job queue.
-- After `render_patch`, assert on the rendered result. Reserve `assert_patch` for a patch triggered by the page.
 - Target an element or a distinctive value when refuting content on a rendered page.
