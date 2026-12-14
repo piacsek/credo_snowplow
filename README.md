@@ -100,20 +100,21 @@ without loading the module, so mocks defined only in test support are allowed.
 | Check | Required setting |
 | --- | --- |
 | `GetOrInsertSharedReferenceRow` | `catalog_schemas` must be a non-empty list of schema modules. |
-| `MixedFrozenClock`, `PassthroughClockStub`, `RequireFreezeClock` | `clock_mock` must be the clock mock module. |
-| `WallClockWithFreezeClock` | `freeze_helper` must be a function name atom. |
+| `MixedFrozenAndWallClock` | Supply `clock_mock`, `freeze_helper` or both. |
+| `PartialClockStub` | Supply `clock_mock` and a non-empty `clock_callbacks` list of names and arities. |
+| `PassthroughClockStub` | Supply `clock_mock`. |
 
 ```elixir
 {CredoSnowplow.GetOrInsertSharedReferenceRow, [files: %{included: ["test/**/*.exs"]}, catalog_schemas: [Acme.Role]]},
-{CredoSnowplow.MixedFrozenClock, [files: %{included: ["test/**/*.exs"]}, clock_mock: Acme.Clock.Mock]},
-{CredoSnowplow.WallClockWithFreezeClock, [files: %{included: ["test/**/*.exs"]}, freeze_helper: :freeze_clock!]},
+{CredoSnowplow.MixedFrozenAndWallClock, [files: %{included: ["test/**/*.exs"]}, freeze_helper: :freeze_clock!]},
+{CredoSnowplow.PassthroughClockStub, [files: %{included: ["test/**/*.exs"]}, clock_mock: Acme.Clock.Mock]},
 ```
 
 Some optional settings extend detection. For `SeedsInAsyncTest`, supply both `seeds_module`
 and `seed_function` or omit both. For `NoRawUnboxedRun`, `OnExitDb` and `SandboxModeInAsyncTest`, supply
 `commit_helper_module` and a non-empty `commit_helpers` list together or omit both. Generic
 detection still runs without these pairs. Settings that only customize advice, such as
-`clock_module` in `NoWallClockInFactories`, are optional.
+`clock_module` in `DirectWallClockRead`, are optional.
 
 ### Config files
 
@@ -130,19 +131,39 @@ files: %{included: ["lib/", "src/", "test/", "web/", "apps/*/lib/", "apps/*/src/
 
 Set the options alongside `files:` in each check's tuple in `.credo.exs`. Checks do not share
 settings. For example, set `clock_mock:` separately on each check that needs the project's
-clock mock. Set `clock_real:` on `RequireFreezeClock` if tests use `Mox.stub_with/2` to reset
-the mock to its real implementation.
+clock mock. The following clock exposes three callbacks, including two arities of the same function.
 
 ```elixir
-{CredoSnowplow.RequireFreezeClock,
+{CredoSnowplow.PartialClockStub,
  [
    files: %{included: ["test/**/*.exs"]},
-   clock_module: Acme.Clock,
    clock_mock: Acme.Clock.Mock,
-   clock_real: Acme.Clock.Real,
-   freeze_helper: :freeze_clock!,
-   freeze_helper_module: Acme.Test.ClockHelpers
+   clock_callbacks: [utc_now: 0, utc_now: 1, utc_today: 0]
  ]},
+```
+
+### Clock checks
+
+| Previous check | Replacement |
+| --- | --- |
+| `NoWallClockOutsideClock`, `NoWallClockInFactories`, `TodayHelperUsesClock` | `DirectWallClockRead` covers UTC, local and zoned reads regardless of the containing function's name. |
+| `MixedFrozenClock`, `WallClockWithFreezeClock` | Use a single `MixedFrozenAndWallClock` entry for both freeze signals. Add `freeze_helper_module` for qualified helper calls. |
+| `RequireFreezeClock` | `PartialClockStub` flags incomplete sets of stubs in each test, setup or function. Complete sets and whole-module replacements are allowed. Remove the old helper and real-clock options. |
+| `PassthroughClockStub` | Keep this entry to catch callbacks that return wall time. Set `clock_real` if you want the diagnostic to suggest a specific reset. |
+
+Set `clock_callbacks` to the project's actual interface. A UTC-only clock might have
+`[utc_now: 0]`, while a custom clock might use `[instant: 0, day: 1]`. On
+`MixedFrozenAndWallClock` and `PassthroughClockStub`, omit this filter to consider
+every callback on the configured mock.
+
+Exclude the real clock implementation and carry over any other exclusions. If production and
+factory code use different clocks, replace the single example entry with disjoint scopes.
+
+```elixir
+{CredoSnowplow.DirectWallClockRead,
+ [files: %{included: ["lib/"], excluded: ["lib/acme/clock/real.ex"]}, clock_module: Acme.Clock]},
+{CredoSnowplow.DirectWallClockRead,
+ [files: %{included: ["test/support/"]}, clock_module: Acme.TestClock]},
 ```
 
 ### Migrating from 0.1.0
@@ -150,10 +171,8 @@ the mock to its real implementation.
 Project-specific modules and helper names are now opt-in. Review any settings you previously
 omitted, even when the project uses the same names as the examples.
 
-- Set `clock_mock` on `MixedFrozenClock`, `PassthroughClockStub` and `RequireFreezeClock`.
-  Set `freeze_helper` on `WallClockWithFreezeClock` and add `freeze_helper_module` for
-  module-qualified calls. Set `catalog_schemas` on `GetOrInsertSharedReferenceRow` to the schemas
-  shared across tests. Disable these checks if they do not apply.
+- Replace the old [clock checks](#clock-checks) using the table above. Set `catalog_schemas`
+  on `GetOrInsertSharedReferenceRow` to the schemas shared across tests. Disable checks that do not apply.
 - For `SeedsInAsyncTest`, set both `seeds_module: Acme.Seeds` and `seed_function: :seed!` to
   check project seed calls. Seed scripts under `priv/repo*/` are checked without these options.
 - `SandboxModeInAsyncTest` checks shared mode and unboxed execution by default. Set
@@ -219,24 +238,23 @@ a project that seeds roles and plans once per suite can use this entry.
 | --- | --- |
 | `ConstantAdvisoryLock`, `DdlInAsyncTest` | `repo_modules: [Repo]` |
 | `CrossFileHardcodedUniqueValue` | `owner_tables: %{}`, `unique_fields: %{}`, `param_map_fields: []`, `string_id_owners: []`, `scoped_unique_fields: %{}` |
+| `DirectWallClockRead` | `clock_module: nil` |
 | `EnvWriteWithoutRestore` | `restoring_helpers: []` |
 | `FunWithFlagsWriteWithAsync` | `flag_module: FunWithFlags` |
 | `GetOrInsertSharedReferenceRow` | `catalog_schemas: []` |
 | `GlobalStateWithAsync` | `sync_only: []` |
 | `MixShellOutsideHelper` | `mix_shell_helper_module: nil` |
-| `MixedFrozenClock` | `clock_module: nil`, `clock_mock: nil` |
+| `MixedFrozenAndWallClock` | `clock_module: nil`, `clock_mock: nil`, `clock_callbacks: []`, `freeze_helper: nil`, `freeze_helper_module: nil` |
 | `NoBareTaskInLiveView` | `render_async_helper: nil`, `task_helpers: []` |
 | `NoBareTaskStart` | `task_helper_module: nil`, `task_helper: nil` |
 | `NoRawUnboxedRun` | `commit_helper_module: nil`, `commit_helpers: []` |
-| `NoWallClockInFactories`, `NoWallClockOutsideClock`, `TodayHelperUsesClock` | `clock_module: nil` |
 | `ObanUniqueConflictWithoutPinnedTime` | `clock_mock: nil` |
 | `OnExitDb` | `repo_modules: [Repo]`, `flag_module: FunWithFlags`, `db_aliases: [:SQL]`, `db_imports: [:insert, :insert!, :insert_list, :insert_pair]`, `commit_helper_module: nil`, `commit_helpers: []` |
-| `PassthroughClockStub` | `clock_mock: nil`, `clock_real: nil`, `freeze_helper: nil` |
+| `PartialClockStub` | `clock_mock: nil`, `clock_callbacks: []` |
+| `PassthroughClockStub` | `clock_mock: nil`, `clock_callbacks: []`, `clock_real: nil`, `freeze_helper: nil` |
 | `RefuteShortLiteralMatch`, `ShortBarrierTimeout`, `UncheckedRenderAsync` | `render_async_helper: nil` |
-| `RequireFreezeClock` | `clock_module: nil`, `clock_mock: nil`, `clock_real: nil`, `freeze_helper: nil`, `freeze_helper_module: nil` |
 | `SandboxModeInAsyncTest` | `check_checkout: false`, `commit_helper_module: nil`, `commit_helpers: []` |
 | `SeedsInAsyncTest` | `seeds_module: nil`, `seed_function: nil` |
-| `WallClockWithFreezeClock` | `clock_module: nil`, `freeze_helper: nil`, `freeze_helper_module: nil` |
 
 The checks that look for the repo (`DdlInAsyncTest`, `ConstantAdvisoryLock`, `OnExitDb`)
 match any module whose last segment is `Repo` by default, such as `MyApp.Repo`, but not `MyApp.ReadRepo`.
@@ -274,7 +292,7 @@ example, to add `deadline` while retaining the existing ordering rules, use the 
 The project lists each check's params and defaults with:
 
 ```bash
-mix credo explain CredoSnowplow.RequireFreezeClock
+mix credo explain CredoSnowplow.PartialClockStub
 ```
 
 ## Rules for coding agents

@@ -2,83 +2,73 @@ defmodule CredoSnowplow.Helpers.ClockMoxCalls do
   @moduledoc false
 
   alias CredoSnowplow.Helpers.ModuleRef
+  alias CredoSnowplow.Helpers.WallClock
 
-  @mox_functions [:stub, :expect, :stub_with]
-
-  def collect(ast, clock_mock) do
-    ast
-    |> Macro.prewalk([], &walk(&1, &2, clock_mock))
-    |> elem(1)
-    |> Enum.reverse()
+  # Return the remainder too, so mixed-clock detection can ignore reads inside the stubs.
+  def extract(ast, params) do
+    mock = params[:clock_mock]
+    callbacks = params[:clock_callbacks]
+    {rest, stubs} = Macro.prewalk(ast, [], &walk(&1, &2, mock, callbacks))
+    {rest, Enum.reverse(stubs)}
   end
 
-  defp walk({:|>, _meta, _args} = node, acc, clock_mock) do
-    [head | stages] = pipe_stages(node)
+  defp walk({:|>, _, _} = node, acc, mock, callbacks) do
+    [{head, _} | stages] = Macro.unpipe(node)
 
-    if alias_of?(head, clock_mock) do
-      calls =
-        stages
-        |> Enum.map(&piped_call(head, &1))
-        |> Enum.reject(&is_nil/1)
+    if alias_of?(head, mock) do
+      {rest, stubs} =
+        Enum.map_reduce(stages, acc, fn {stage, _}, calls ->
+          walk(Macro.pipe(head, stage, 0), calls, mock, callbacks)
+        end)
 
-      {{:__block__, [], Enum.map(stages, &stage_args/1)}, Enum.reverse(calls) ++ acc}
+      {{:__block__, [], rest}, stubs}
     else
       {node, acc}
     end
   end
 
-  defp walk(node, acc, clock_mock) do
-    case call(node, clock_mock) do
-      nil -> {node, acc}
-      call -> {node, [call | acc]}
+  defp walk({name, meta, [target, callback | args]} = node, acc, mock, callbacks)
+       when is_atom(callback) and args != [] do
+    if stub?(name) and alias_of?(target, mock) do
+      fun = List.last(args)
+      signature = {callback, arity(fun)}
+
+      if callbacks in [nil, []] or signature in callbacks do
+        {nil, [%{line: meta[:line], callback: signature, kind: classify(fun)} | acc]}
+      else
+        {node, acc}
+      end
+    else
+      {node, acc}
     end
   end
 
-  defp pipe_stages({:|>, _meta, [left, right]}) do
-    pipe_stages(left) ++ [right]
+  defp walk(node, acc, _mock, _callbacks), do: {node, acc}
+
+  defp stub?({:., _, [{:__aliases__, _, [:Mox]}, name]}), do: name in [:stub, :expect]
+  defp stub?(name), do: name in [:stub, :expect]
+
+  defp arity({:fn, _, [{:->, _, [[{:when, _, guarded}], _]} | _]}), do: length(guarded) - 1
+  defp arity({:fn, _, [{:->, _, [args, _]} | _]}), do: length(args)
+  defp arity({:&, _, [{:/, _, [_, arity]}]}), do: arity
+
+  defp arity({:&, _, [body]}) do
+    {_body, arity} =
+      Macro.prewalk(body, 0, fn
+        {:&, _, [n]} = node, highest when is_integer(n) -> {node, max(n, highest)}
+        node, highest -> {node, highest}
+      end)
+
+    arity
   end
 
-  defp pipe_stages(node) do
-    [node]
-  end
+  defp arity(_), do: nil
 
-  defp stage_args({_fun, _meta, args}) when is_list(args) do
-    {:__block__, [], args}
-  end
-
-  defp stage_args(_stage) do
-    nil
-  end
-
-  defp piped_call(mock, {{:., _, [{:__aliases__, _, [:Mox]}, fun]}, meta, args})
-       when fun in @mox_functions and is_list(args) do
-    %{fun: fun, line: meta[:line], args: [mock | args]}
-  end
-
-  defp piped_call(mock, {fun, meta, args}) when fun in @mox_functions and is_list(args) do
-    %{fun: fun, line: meta[:line], args: [mock | args]}
-  end
-
-  defp piped_call(_mock, _stage) do
-    nil
-  end
-
-  defp call({{:., _, [{:__aliases__, _, [:Mox]}, fun]}, meta, [mock | _rest] = args}, clock_mock)
-       when fun in @mox_functions do
-    clock_call(fun, meta, mock, args, clock_mock)
-  end
-
-  defp call({fun, meta, [mock | _rest] = args}, clock_mock) when fun in @mox_functions do
-    clock_call(fun, meta, mock, args, clock_mock)
-  end
-
-  defp call(_node, _clock_mock) do
-    nil
-  end
-
-  defp clock_call(fun, meta, mock, args, clock_mock) do
-    if alias_of?(mock, clock_mock) do
-      %{fun: fun, line: meta[:line], args: args}
+  defp classify(fun) do
+    cond do
+      WallClock.passthrough?(fun) -> :passthrough
+      match?({:fn, _, _}, fun) and WallClock.reads(fun) == [] -> :frozen
+      true -> :unknown
     end
   end
 

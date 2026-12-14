@@ -25,12 +25,27 @@ defmodule CredoSnowplow.Helpers.RequiredParams do
 
   def errors({check, params}) do
     if Code.ensure_loaded?(check) and function_exported?(check, :snowplow_required_params, 0) do
-      for {key, {type, example}} <- required(check.snowplow_required_params(), params),
-          not valid?(type, params[key]) do
-        "#{inspect(check)} requires #{key} (#{description(type)}). Example: #{key}: #{inspect(example)}"
-      end
+      rules = check.snowplow_required_params()
+      alternatives = Keyword.get(rules, :one_of, [])
+
+      one_of_errors(check, params, alternatives) ++
+        for {key, {type, example}} <- required(rules, params),
+            not valid?(type, params[key]) do
+          "#{inspect(check)} requires #{key} (#{description(type)}). Example: #{key}: #{inspect(example)}"
+        end
     else
       []
+    end
+  end
+
+  defp one_of_errors(_check, _params, []), do: []
+
+  defp one_of_errors(check, params, alternatives) do
+    if Enum.any?(alternatives, fn {key, _} -> Keyword.has_key?(params, key) end) do
+      []
+    else
+      examples = Enum.map_join(alternatives, " or ", fn {key, {_, example}} -> "#{key}: #{inspect(example)}" end)
+      ["#{inspect(check)} requires at least one option. Supply #{examples}."]
     end
   end
 
@@ -60,6 +75,9 @@ defmodule CredoSnowplow.Helpers.RequiredParams do
     :ok
   end
 
+  defp valid?(:callbacks, [_ | _] = callbacks), do: valid_list?(:callback, callbacks)
+  defp valid?(:callback, {name, arity}), do: valid?(:function, name) and is_integer(arity) and arity in 0..255
+
   defp valid?(:module_list, [_ | _] = modules), do: valid_list?(:module, modules)
   defp valid?(:function_list, [_ | _] = functions), do: valid_list?(:function, functions)
 
@@ -79,6 +97,7 @@ defmodule CredoSnowplow.Helpers.RequiredParams do
   defp valid_list?(type, [value | rest]), do: valid?(type, value) and valid_list?(type, rest)
   defp valid_list?(_type, _invalid), do: false
 
+  defp description(:callbacks), do: "a non-empty list of callback names and arities"
   defp description(:function_list), do: "a non-empty list of function name atoms"
   defp description(:module_list), do: "a non-empty list of Elixir modules"
   defp description(:positive_integer), do: "a positive integer"

@@ -1,14 +1,14 @@
 defmodule CredoSnowplow.ConfigValidationTest do
   use ExUnit.Case, async: true
 
+  alias CredoSnowplow.DirectWallClockRead
   alias CredoSnowplow.GetOrInsertSharedReferenceRow
-  alias CredoSnowplow.MixedFrozenClock
+  alias CredoSnowplow.MixedFrozenAndWallClock
   alias CredoSnowplow.NoRawUnboxedRun
+  alias CredoSnowplow.PartialClockStub
   alias CredoSnowplow.PassthroughClockStub
-  alias CredoSnowplow.RequireFreezeClock
   alias CredoSnowplow.SandboxModeInAsyncTest
   alias CredoSnowplow.SeedsInAsyncTest
-  alias CredoSnowplow.WallClockWithFreezeClock
 
   @moduletag :tmp_dir
 
@@ -16,10 +16,9 @@ defmodule CredoSnowplow.ConfigValidationTest do
     {output, status} =
       credo(dir, [
         {GetOrInsertSharedReferenceRow, [files: %{included: ["unmatched/"]}]},
-        {RequireFreezeClock, []},
-        {MixedFrozenClock, [clock_mock: nil]},
-        {PassthroughClockStub, [clock_mock: "Acme.Clock.Mock"]},
-        {WallClockWithFreezeClock, [freeze_helper: true]}
+        {PartialClockStub, [clock_callbacks: [instant: 0]]},
+        {MixedFrozenAndWallClock, []},
+        {PassthroughClockStub, [clock_mock: "Acme.Clock.Mock"]}
       ])
 
     assert status != 0
@@ -29,10 +28,9 @@ defmodule CredoSnowplow.ConfigValidationTest do
 
     for check <- [
           GetOrInsertSharedReferenceRow,
-          RequireFreezeClock,
-          MixedFrozenClock,
-          PassthroughClockStub,
-          WallClockWithFreezeClock
+          PartialClockStub,
+          MixedFrozenAndWallClock,
+          PassthroughClockStub
         ] do
       assert length(String.split(output, inspect(check))) == 2, output
     end
@@ -46,8 +44,8 @@ defmodule CredoSnowplow.ConfigValidationTest do
       {output, status} =
         credo(dir, [
           {GetOrInsertSharedReferenceRow, [catalog_schemas: schemas]},
-          {RequireFreezeClock, [clock_mock: :mock]},
-          {WallClockWithFreezeClock, [freeze_helper: Acme.Clock]}
+          {PartialClockStub, [clock_mock: :mock]},
+          {MixedFrozenAndWallClock, [freeze_helper: Acme.Clock]}
         ])
 
       assert status != 0
@@ -55,6 +53,20 @@ defmodule CredoSnowplow.ConfigValidationTest do
       assert output =~ "clock_mock"
       assert output =~ "freeze_helper"
     end
+  end
+
+  test "rejects missing and malformed clock callback specifications", %{tmp_dir: dir} do
+    {output, status} =
+      credo(dir, [
+        {PartialClockStub, [clock_mock: Acme.Mock]},
+        {MixedFrozenAndWallClock, [clock_mock: Acme.Mock, clock_callbacks: [instant: -1]]},
+        {PassthroughClockStub, [clock_mock: Acme.Mock, clock_callbacks: [:utc_today]]}
+      ])
+
+    assert status != 0
+    assert output =~ "PartialClockStub requires clock_callbacks"
+    assert output =~ "MixedFrozenAndWallClock requires clock_callbacks"
+    assert output =~ "PassthroughClockStub requires clock_callbacks"
   end
 
   test "rejects partial or malformed optional helper pairs", %{tmp_dir: dir} do
@@ -114,15 +126,36 @@ defmodule CredoSnowplow.ConfigValidationTest do
     {output, status} =
       credo(dir, [
         {GetOrInsertSharedReferenceRow, [catalog_schemas: [Acme.Role]]},
-        {RequireFreezeClock, [clock_mock: Acme.TestOnly.Mock]},
-        {MixedFrozenClock, false},
+        {PartialClockStub, [clock_mock: Acme.TestOnly.Mock, clock_callbacks: [utc_now: 0]]},
+        {PassthroughClockStub, false},
         {NoRawUnboxedRun, [commit_helper_module: Acme.DB, commit_helpers: [:save!]]},
         {SandboxModeInAsyncTest, []},
         {SeedsInAsyncTest, [seeds_module: Acme.Seeds, seed_function: :seed!]},
-        {WallClockWithFreezeClock, [freeze_helper: :freeze_clock!]}
+        {MixedFrozenAndWallClock, [freeze_helper: :freeze_clock!]}
       ])
 
     assert status == 0, output
+  end
+
+  test "uses different direct-read scopes and excludes the real clock", %{tmp_dir: dir} do
+    for path <- ["lib/real.ex", "lib/app.ex", "test/support/factory.ex"] do
+      filename = Path.join(dir, path)
+      File.mkdir_p!(Path.dirname(filename))
+      File.write!(filename, "DateTime.utc_now()")
+    end
+
+    {output, status} =
+      credo(dir, [
+        {DirectWallClockRead, [clock_module: Acme.Time, files: %{included: ["lib/"], excluded: ["lib/real.ex"]}]},
+        {DirectWallClockRead, [clock_module: Acme.Fake, files: %{included: ["test/support/"]}]}
+      ])
+
+    assert status != 0
+    assert output =~ "Acme.Time"
+    assert output =~ "Acme.Fake"
+    assert output =~ "factory.ex"
+    assert output =~ "app.ex"
+    refute output =~ "real.ex"
   end
 
   test "valid configuration still runs generic detection", %{tmp_dir: dir} do
@@ -134,7 +167,7 @@ defmodule CredoSnowplow.ConfigValidationTest do
   end
 
   test "existing check tuples still fail on invalid options without the plugin", %{tmp_dir: dir} do
-    {output, status} = credo(dir, [{RequireFreezeClock, []}], [])
+    {output, status} = credo(dir, [{PartialClockStub, []}], [])
     assert status != 0
     assert output =~ "clock_mock"
     refute output =~ "ArgumentError"
