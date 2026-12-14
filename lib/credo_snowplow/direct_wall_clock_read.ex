@@ -9,7 +9,8 @@ defmodule CredoSnowplow.DirectWallClockRead do
       A direct UTC, local or zoned time read bypasses a frozen clock. In production
       code and factories, inject the instant or read through the project's clock.
       This includes Date, DateTime, NaiveDateTime, Calendar.DateTime, System and
-      Timex wall-clock calls and captures. Monotonic counters are allowed.
+      Timex wall-clock calls and captures, plus `:erlang.system_time` and
+      `:os.system_time`. Monotonic counters are allowed.
 
       Scope the check with `files:` and exclude the real clock implementation.
       Use separate entries with disjoint file scopes for different clocks.

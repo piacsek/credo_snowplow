@@ -3,6 +3,42 @@ defmodule CredoSnowplow.DirectWallClockReadTest do
 
   alias CredoSnowplow.DirectWallClockRead
 
+  test "reports Erlang system time calls and captures with their module names" do
+    issues =
+      """
+      :erlang.system_time()
+      :erlang.system_time(:second)
+      :os.system_time()
+      :millisecond |> :os.system_time()
+      &:erlang.system_time/1
+      &:os.system_time/0
+      """
+      |> to_source_file()
+      |> run_check(DirectWallClockRead)
+
+    assert Enum.map(issues, &{&1.line_no, &1.trigger}) == [
+             {1, ":erlang.system_time"},
+             {2, ":erlang.system_time"},
+             {3, ":os.system_time"},
+             {4, ":os.system_time"},
+             {5, ":erlang.system_time"},
+             {6, ":os.system_time"}
+           ]
+  end
+
+  test "allows elapsed-time measurements and unrelated system_time functions" do
+    """
+    :erlang.monotonic_time(:millisecond)
+    &:erlang.monotonic_time/0
+    System.monotonic_time()
+    :other.system_time()
+    MyApp.Clock.system_time(:second)
+    """
+    |> to_source_file()
+    |> run_check(DirectWallClockRead)
+    |> refute_issues()
+  end
+
   test "covers UTC, local and zoned reads independently of helper names" do
     issues =
       ~S"""

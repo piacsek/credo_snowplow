@@ -9,20 +9,19 @@ defmodule CredoSnowplow.ShortBarrierTimeout do
       Do not give a test barrier a timeout below the configured minimum (1_000 ms by default).
 
       `assert_receive`, `assert_redirect`, `assert_patch`, `assert_push_event`,
-      `render_async` and the project's checked render_async helper (for example
-      `render_async!`) wait for work that runs in another process. On a loaded CI
+      `Task.await`, `Task.await_many`, `render_async` and the project's checked
+      helper (such as `render_async!`) wait for another process. On a loaded CI
       runner that work can take longer than a few hundred milliseconds, so a short
       timeout fails a correct test. A passing test returns as soon as the message
       arrives, so a longer wait costs nothing.
 
-      Leave the timeout out to use the default (`assert_receive_timeout`, or the
-      checked helper's own default), or pass at least the minimum. Raise
-      `assert_receive_timeout` in the test config if the default is too short.
+      Leave the timeout out to use the function's default or pass at least the
+      minimum. Raising ExUnit's `assert_receive_timeout` does not change Task waits.
 
       The check reads integer literals and integer module attributes defined in
       the same file (`@timeout 500`). `refute_receive` and `refute_push_event` are
       not checked: a short refute window is intentional. Neither is a barrier
-      inside `assert_raise`, which asserts that nothing arrives.
+      inside `assert_raise` or `catch_exit`, where a timeout may be intentional.
 
       Guide: https://hexdocs.pm/credo_snowplow/flaky-tests.html#never-wait-less-than-one-second
       """,
@@ -34,11 +33,15 @@ defmodule CredoSnowplow.ShortBarrierTimeout do
 
   use CredoSnowplow.Helpers.RequiredParams, optional: [min_timeout: {:positive_integer, 1_000}]
 
+  alias CredoSnowplow.Helpers.ScopedCalls
+
+  @task_waits [:await, :await_many]
+  @task_calls Enum.map(@task_waits, &{[:Task], &1})
   @last_argument_timeouts [:assert_redirect, :assert_patch, :assert_push_event, :render_async]
 
   def run(%SourceFile{} = source_file, params \\ []) do
     issue_meta = IssueMeta.for(source_file, params)
-    ast = SourceFile.ast(source_file)
+    ast = ScopedCalls.resolve(SourceFile.ast(source_file), @task_calls)
     minimum = Params.get(params, :min_timeout, __MODULE__)
     attributes = integer_attributes(ast)
     timeouts = @last_argument_timeouts ++ List.wrap(Params.get(params, :render_async_helper, __MODULE__))
@@ -63,8 +66,19 @@ defmodule CredoSnowplow.ShortBarrierTimeout do
     |> elem(1)
   end
 
-  defp collect({:assert_raise, meta, _args}, acc, _attributes, _timeouts) do
-    {{:assert_raise, meta, []}, acc}
+  defp collect({macro, _, _}, acc, _attributes, _timeouts) when macro in [:assert_raise, :catch_exit] do
+    {nil, acc}
+  end
+
+  defp collect({{:., _, [{:__aliases__, _, [:ExUnit, :Assertions]}, :catch_exit]}, _, _}, acc, _, _) do
+    {nil, acc}
+  end
+
+  defp collect({:|>, _, [_, {:catch_exit, _, []}]}, acc, _, _), do: {nil, acc}
+
+  defp collect({{:., _, [{:__aliases__, _, [:Task]}, fun]}, meta, [_, timeout]} = node, acc, attributes, _)
+       when fun in @task_waits do
+    {node, add_timeout(acc, meta, timeout, attributes)}
   end
 
   defp collect({:|>, meta, [left, {call, call_meta, args}]} = node, acc, attributes, timeouts)

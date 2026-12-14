@@ -160,7 +160,7 @@ clock mock. The following clock exposes three callbacks, including two arities o
 
 | Check | What it catches |
 | --- | --- |
-| `DirectWallClockRead` | Direct UTC, local and zoned time reads in production code and factories. |
+| `DirectWallClockRead` | Direct UTC, local, zoned and Erlang system time reads in production code and factories. |
 | `MixedFrozenAndWallClock` | Files that freeze time and also read the wall clock. Set `freeze_helper_module` for qualified helper calls. |
 | `PartialClockStub` | Tests, setup blocks or functions that stub only some of the configured clock callbacks. |
 | `PassthroughClockStub` | Clock stubs that return wall time. Set `clock_real` to include the real implementation in the suggested reset. |
@@ -240,7 +240,8 @@ Setting `repo_modules:` replaces that default, so a project with a second repo l
 ### Thresholds and field names
 
 Set these options alongside `files:` in the corresponding check. All limits are positive
-integers. `ShortBarrierTimeout` reports explicit waits below the minimum, in milliseconds.
+integers. `ShortBarrierTimeout` reports explicit waits below the minimum, in milliseconds,
+including `Task.await/2` and `Task.await_many/2`.
 `RefuteShortLiteralMatch` reports matches up to and including each character limit.
 
 | Check | Option | Default |

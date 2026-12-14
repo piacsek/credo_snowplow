@@ -3,6 +3,20 @@ defmodule CredoSnowplow.MixedFrozenAndWallClockTest do
 
   alias CredoSnowplow.MixedFrozenAndWallClock
 
+  test "reports Erlang system time reads alongside a freeze helper and allows monotonic time" do
+    issues =
+      """
+      freeze_clock!(~U[2026-01-01 00:00:00Z])
+      now = :erlang.system_time(:second)
+      read = &:os.system_time/0
+      :erlang.monotonic_time()
+      """
+      |> to_source_file()
+      |> run_check(MixedFrozenAndWallClock, freeze_helper: :freeze_clock!)
+
+    assert Enum.map(issues, & &1.line_no) == [2, 3]
+  end
+
   test "only reports each external read once with a freeze helper and custom callback" do
     assert [issue] =
              """
