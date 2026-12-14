@@ -8,20 +8,14 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
-- Consolidated seven clock checks into four, retiring `TodayHelperUsesClock`. Use the
-  [clock migration table](README.md#clock-checks) to update names, callback arities and file scopes.
-- Project modules, helper names and database uniqueness mappings now require explicit configuration.
-  See [Migrating from 0.1.0](README.md#migrating-from-010) for the affected checks and examples.
-- **Breaking change.** Renamed `CredoSnowplow.GetOrInsertCatalogRow` to
-  `CredoSnowplow.GetOrInsertSharedReferenceRow`. Keep `catalog_schemas` and supply a non-empty
-  list of shared schemas. See the [migration example](README.md#migrating-the-shared-reference-row-check).
+- Consolidated seven clock checks into [four](README.md#clock-checks).
+- Project modules, helper names and database uniqueness mappings now require
+  [explicit configuration](README.md#configure-the-checks).
+- Renamed `CredoSnowplow.GetOrInsertCatalogRow` to `CredoSnowplow.GetOrInsertSharedReferenceRow`.
 
 ### Removed
 
-- **Breaking change.** Remove `ConfirmFormWithoutBarrier`, `NoMigrationTests` and
-  `SkipTagRequiresTicket` from your Credo configuration. See
-  [Retired application policies](README.md#retired-application-policies) to keep any of
-  these checks in your project.
+- Removed `ConfirmFormWithoutBarrier`, `NoMigrationTests` and `SkipTagRequiresTicket`.
 
 ## [0.1.0] - 2026-12-13
 
