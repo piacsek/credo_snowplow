@@ -1005,6 +1005,23 @@ concurrent test modules and parameter sets. A single registration can collide wi
 when multiple parameter sets run concurrently. Run Credo on the full test suite to find
 collisions across files.
 
+Closing a socket or detaching a handler in `on_exit` still allows two tests to use
+the same resource at the same time. The check also compares these resources across
+concurrent tests.
+
+- **Temporary files.** Two calls to `File.write/2,3` or `File.write!/2,3` can overwrite
+  each other’s data. The check recognizes `Path.join(System.tmp_dir!(), "report.csv")`
+  directly or through a simple variable in the same block. Use `@tag :tmp_dir` and
+  `Path.join(context.tmp_dir, "report.csv")` to give each test its own file.
+- **TCP listeners.** Repeated nonzero ports in `:gen_tcp.listen/2` can fail with
+  `:eaddrinuse`. The check compares literal binds in the same address family, including
+  wildcard addresses. It skips dynamic binds and explicit port sharing. Bind port `0`
+  and read the assigned port with `:inet.sockname/1`.
+- **Telemetry handlers.** `:telemetry.attach/4` and `:telemetry.attach_many/4` share
+  handler IDs even when they subscribe to different events. Repeating a literal ID
+  can return `{:error, :already_exists}`. Use `id = make_ref()` for each registration
+  and `on_exit(fn -> :telemetry.detach(id) end)` for cleanup.
+
 For flags stored in shared rows, scope updates to a distinct actor with `for_actor:`
 or keep global and group writes in synchronous tests. Set `flag_module` for a wrapper
 that exposes `enable`, `disable` and `clear`.

@@ -545,6 +545,156 @@ defmodule CredoSnowplow.GlobalStateWithAsyncTest do
     end
   end
 
+  describe "temporary files" do
+    test "matches a bound temporary path against an inline write" do
+      files = [
+        fixture("First", """
+        path = Path.join(System.tmp_dir!(), "report.csv")
+        :ok = File.write(path, content)
+        File.read!(path)
+        """),
+        fixture("Second", ~s[System.tmp_dir!() |> Path.join("report.csv") |> File.write!("data")])
+      ]
+
+      assert [first, second] = run_check(files, GlobalStateWithAsync)
+      assert first.line_no == 5
+      assert second.line_no == 4
+      assert first.message =~ "report.csv"
+      assert first.message =~ "@tag :tmp_dir"
+    end
+
+    test "ignores reads, distinct files, dynamic paths and rebound variables" do
+      body = """
+      path = Path.join(System.tmp_dir!(), "shared.txt")
+      File.read!(path)
+      path = Path.join(context.tmp_dir, "shared.txt")
+      File.write!(path, "data")
+      File.write!(Path.join(System.tmp_dir!(), name), "data")
+      """
+
+      [
+        fixture("First", body <> ~s[File.write!(Path.join(System.tmp_dir!(), "first"), "a")]),
+        fixture("Second", body <> ~s[File.write!(Path.join(System.tmp_dir!(), "second"), "b")])
+      ]
+      |> run_check(GlobalStateWithAsync)
+      |> refute_issues()
+    end
+
+    test "does not carry a binding into a sibling test" do
+      source = """
+      defmodule First do
+        use ExUnit.Case, async: true
+        test "reads" do
+          path = Path.join(System.tmp_dir!(), "report.csv")
+          File.read!(path)
+        end
+        test "writes", %{path: path}, do: File.write!(path, "data")
+      end
+      """
+
+      [
+        to_source_file(source, "first.exs"),
+        fixture("Second", ~s[File.write!(Path.join(System.tmp_dir!(), "report.csv"), "data")])
+      ]
+      |> run_check(GlobalStateWithAsync)
+      |> refute_issues()
+    end
+  end
+
+  describe "TCP listeners" do
+    test "compares each address to a concurrent peer on the same port" do
+      files = [
+        fixture("First", ":gen_tcp.listen(4040, [:binary, active: false])", "async: true, group: :local"),
+        fixture("Second", ":gen_tcp.listen(4040, ip: {127, 0, 0, 1})"),
+        fixture("Third", ":gen_tcp.listen(4040, ip: {127, 0, 0, 2})", "async: true, group: :local")
+      ]
+
+      issues = run_check(files, GlobalStateWithAsync)
+      assert Enum.map(issues, & &1.filename) == ["First.exs", "Second.exs"]
+      assert Enum.all?(issues, &(&1.message =~ "4040" and &1.message =~ ":inet.sockname/1"))
+    end
+
+    test "matches loopback and literal addresses even with socket cleanup" do
+      files = [
+        fixture("First", """
+        {:ok, socket} = :gen_tcp.listen(4040, ip: :loopback)
+        :gen_tcp.close(socket)
+        """),
+        fixture("Second", "4040 |> :gen_tcp.listen(ifaddr: {127, 0, 0, 1})")
+      ]
+
+      assert [_, _] = run_check(files, GlobalStateWithAsync)
+    end
+
+    test "ignores ephemeral ports, outbound connections, dynamic binds and disjoint addresses" do
+      body = """
+      :gen_tcp.listen(0, [])
+      :gen_tcp.connect(host, 4040, [])
+      :gen_tcp.listen(port, [])
+      :gen_tcp.listen(4040, options)
+      :gen_tcp.listen(4040, ip: host)
+      :gen_tcp.listen(4040, reuseport: true)
+      """
+
+      [
+        fixture("First", body <> ":gen_tcp.listen(4040, ip: {127, 0, 0, 1})"),
+        fixture("Second", body <> ":gen_tcp.listen(4040, ip: {127, 0, 0, 2})"),
+        fixture("Third", body <> ":gen_tcp.listen(4040, [:inet6])")
+      ]
+      |> run_check(GlobalStateWithAsync)
+      |> refute_issues()
+    end
+  end
+
+  describe "Telemetry handler IDs" do
+    test "compares IDs across attach and attach_many even when on_exit detaches" do
+      files = [
+        fixture("First", """
+        :ok = :telemetry.attach("billing-test", [:billing], &handle/4, self())
+        on_exit(fn -> :telemetry.detach("billing-test") end)
+        """),
+        fixture("Second", ~s|:telemetry.attach_many("billing-test", [[:other]], &handle/4, self())|)
+      ]
+
+      assert [_, _] = issues = run_check(files, GlobalStateWithAsync)
+      assert Enum.all?(issues, &(&1.message =~ "billing-test" and &1.message =~ "make_ref()"))
+    end
+
+    test "ignores dynamic and distinct IDs" do
+      body = """
+      :telemetry.attach({:billing, make_ref()}, [:billing], &handle/4, self())
+      :telemetry.attach(id, [:billing], &handle/4, self())
+      :telemetry.detach("billing")
+      """
+
+      [
+        fixture("First", body <> ":telemetry.attach(:billing, [:billing], &handle/4, self())"),
+        fixture("Second", body <> ~s|:telemetry.attach("billing", [:billing], &handle/4, self())|)
+      ]
+      |> run_check(GlobalStateWithAsync)
+      |> refute_issues()
+    end
+  end
+
+  test "concurrent parameter sets can repeat each shared resource" do
+    body = """
+    :telemetry.attach({:billing, 1}, [:billing], &handle/4, self())
+    :gen_tcp.listen(4040, [])
+    File.write!(Path.join(System.tmp_dir!(), "report.csv"), "data")
+    """
+
+    source = fixture("First", body, "async: true, parameterize: [%{lang: :en}, %{lang: :fr}]")
+    assert [_, _, _] = run_check(source, GlobalStateWithAsync)
+
+    [
+      fixture("First", body <> body, "async: true, group: :shared"),
+      fixture("Second", body, "async: true, group: :shared"),
+      fixture("Third", body, "async: false")
+    ]
+    |> run_check(GlobalStateWithAsync)
+    |> refute_issues()
+  end
+
   defp fixture(name, body, options \\ "async: true") do
     """
     defmodule #{name} do
