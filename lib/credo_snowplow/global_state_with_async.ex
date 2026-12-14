@@ -1,17 +1,25 @@
 defmodule CredoSnowplow.GlobalStateWithAsync do
   use Credo.Check,
+    run_on_all: true,
     base_priority: :high,
     category: :warning,
     exit_status: 3,
     param_defaults: [sync_only: []],
     explanations: [
       check: """
-      Async test files run next to each other in one VM. A call that changes VM-global state
+      Async test modules run next to each other in one VM. A call that changes VM-global state
       (`Application.delete_env/2`, `System.put_env/2`, `:persistent_term.put/2`, `Process.register/2`,
       `Calendar.put_time_zone_database/1`, `:meck.new/2` and similar) changes it for every test running
       at the same time. Test helpers that do the same are listed by exact module, function and arity in
       the `sync_only:` param, and are reported whether they are called qualified, through an alias,
       or through an import.
+
+      File.cd and File.cd! change the working directory for the entire VM, including
+      during callbacks. Use absolute paths or pass cd: to System.cmd/3.
+
+      Named ETS tables and local Agent and GenServer names can collide across async
+      modules or concurrent parameter sets. The check compares literal names in the
+      files Credo scans. Run Credo across the full test suite to see cross-file conflicts.
 
       Move the test to a sync module, or pass the value in explicitly. `Application.put_env/3`
       and Mock have their own checks.
@@ -23,7 +31,18 @@ defmodule CredoSnowplow.GlobalStateWithAsync do
       ]
     ]
 
+  alias Credo.Execution.ExecutionIssues
   alias CredoSnowplow.Helpers.AsyncTestFile
+  alias CredoSnowplow.Helpers.ScopedCalls
+
+  @resource_calls [
+    {[:File], :cd},
+    {[:File], :cd!},
+    {[:Agent], :start},
+    {[:Agent], :start_link},
+    {[:GenServer], :start},
+    {[:GenServer], :start_link}
+  ]
 
   @global_setters %{
     [:Application] => [:delete_env, :put_all_env],
@@ -35,27 +54,89 @@ defmodule CredoSnowplow.GlobalStateWithAsync do
     :meck => [:new]
   }
 
-  def run(%SourceFile{} = source_file, params \\ []) do
-    issue_meta = IssueMeta.for(source_file, params)
-    ast = SourceFile.ast(source_file)
+  @impl true
+  def run_on_all_source_files(exec, source_files, params) do
+    ExecutionIssues.append(exec, issues(source_files, params))
+    :ok
+  end
 
-    if AsyncTestFile.async_true?(ast) do
-      sync_only =
-        params
-        |> Params.get(:sync_only, __MODULE__)
-        |> Enum.map(fn {module, fun, arity} -> {inspect(module), fun, arity} end)
+  @impl true
+  def run(%SourceFile{} = source_file, params \\ []), do: issues([source_file], params)
 
-      scope = %{aliases: aliases(ast), imports: imports(ast), sync_only: sync_only}
+  defp issues(source_files, params) do
+    sync_only =
+      params
+      |> Params.get(:sync_only, __MODULE__)
+      |> Enum.map(fn {module, fun, arity} -> {inspect(module), fun, arity} end)
 
-      ast
-      |> Macro.prewalk([], fn node, found -> {node, collect(node, scope, found)} end)
-      |> elem(1)
-      |> Enum.reverse()
-      |> Enum.map(fn {name, line_no} -> issue(issue_meta, name, line_no) end)
-    else
-      []
+    source_files
+    |> Enum.flat_map(&file_calls(&1, params, sync_only))
+    |> Enum.group_by(&elem(&1, 0))
+    |> Enum.flat_map(&report_calls/1)
+    |> Enum.sort_by(&{&1.filename, &1.line_no})
+  end
+
+  defp file_calls(file, params, sync_only) do
+    meta = IssueMeta.for(file, params)
+
+    for {context, body} <- AsyncTestFile.concurrent_modules(SourceFile.ast(file), file.filename),
+        {key, line} <- calls(body, sync_only) do
+      {key, line, context, meta}
     end
   end
+
+  defp calls(body, sync_only) do
+    scope = %{aliases: aliases(body), imports: imports(body), sync_only: sync_only}
+    {_, setters} = Macro.prewalk(body, [], fn node, acc -> {node, collect(node, scope, acc)} end)
+
+    body
+    |> ScopedCalls.resolve(@resource_calls)
+    |> Macro.prewalk(setters, fn node, acc -> {node, resource(node, acc)} end)
+    |> elem(1)
+  end
+
+  # A directory change affects any concurrent reader. Named resources need
+  # a second creator, which may be another parameter set at the same line.
+  defp report_calls({key, calls}) when is_binary(key) do
+    Enum.map(calls, fn {_, line, _, meta} -> issue(meta, key, line) end)
+  end
+
+  defp report_calls({key, calls}) do
+    contexts = calls |> Enum.map(&elem(&1, 2)) |> Enum.uniq()
+
+    for {_, line, context, meta} <- calls,
+        Enum.any?(contexts, &AsyncTestFile.concurrent?(context, &1)) do
+      issue(meta, key, line)
+    end
+  end
+
+  defp resource({{:., _, [{:__aliases__, _, [:File]}, fun]}, meta, args}, acc)
+       when (fun == :cd and length(args) == 1) or (fun == :cd! and length(args) in [1, 2]) do
+    [{"File.#{fun}", meta[:line]} | acc]
+  end
+
+  defp resource({{:., _, [:ets, :new]}, meta, [name, opts]}, acc) when is_list(opts) do
+    if :named_table in opts, do: register(:ets, name, meta, acc), else: acc
+  end
+
+  defp resource({{:., _, [{:__aliases__, _, [module]}, fun]}, meta, args}, acc)
+       when fun in [:start, :start_link] and
+              ((module == :Agent and length(args) in [2, 4]) or (module == :GenServer and length(args) == 3)) do
+    opts = List.last(args)
+    if is_list(opts), do: register(:process, opts[:name], meta, acc), else: acc
+  end
+
+  defp resource(_node, acc), do: acc
+
+  defp register(kind, name, meta, acc) when is_atom(name) and not is_nil(name) do
+    [{{kind, inspect(name)}, meta[:line]} | acc]
+  end
+
+  defp register(kind, {:__aliases__, _, parts}, meta, acc) do
+    if Enum.all?(parts, &is_atom/1), do: [{{kind, Enum.join(parts, ".")}, meta[:line]} | acc], else: acc
+  end
+
+  defp register(_kind, _name, _meta, acc), do: acc
 
   defp collect({macro, meta, [callbacks]}, scope, found) when macro in [:setup, :setup_all] do
     callbacks
@@ -183,6 +264,30 @@ defmodule CredoSnowplow.GlobalStateWithAsync do
     else
       aliases
     end
+  end
+
+  defp issue(meta, name, line) when name in ["File.cd", "File.cd!"] do
+    format_issue(meta,
+      line_no: line,
+      trigger: name,
+      message: "#{name} changes the VM working directory. Use absolute paths or pass cd: to System.cmd/3."
+    )
+  end
+
+  defp issue(meta, {:ets, name}, line) do
+    format_issue(meta,
+      line_no: line,
+      trigger: name,
+      message: "Concurrent tests create the same ETS table #{name}. Omit :named_table and pass the table ID."
+    )
+  end
+
+  defp issue(meta, {:process, name}, line) do
+    format_issue(meta,
+      line_no: line,
+      trigger: name,
+      message: "Concurrent tests register the same process name #{name}. Pass the PID or use a unique registry key."
+    )
   end
 
   defp issue(issue_meta, name, line_no) do
