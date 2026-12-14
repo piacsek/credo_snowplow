@@ -26,6 +26,8 @@
           # {CredoSnowplow.ExMachinaAndEctoFixedSequenceValue, [files: %{included: ["test/**/*.exs"]}, sequence_fields: %{"user" => [:id]}]},
           # List fields with unique constraints, including primary keys.
           # {CredoSnowplow.ExMachinaAndEctoUniqueValueCollision, [files: %{included: ["test/**/*.exs"]}, unique_fields: %{"user" => [:id, :email]}]},
+          # Specify cast reply pairs or tags that update the supplied ETS table.
+          # {CredoSnowplow.GenServerCastWithoutBarrier, [files: %{included: ["test/**/*.exs"]}, reply_tags: [export: :exported], ets_write_tags: [:populate_cache]]},
           # List schemas whose rows are shared across tests.
           # {CredoSnowplow.GetOrInsertSharedReferenceRow, [files: %{included: ["test/**/*.exs"]}, catalog_schemas: [Acme.Role]]},
           # Name your time-freezing helper or provide clock_mock.
@@ -34,6 +36,8 @@
           # {CredoSnowplow.PartialClockStub, [files: %{included: ["test/**/*.exs"]}, clock_mock: Acme.Clock.Mock, clock_callbacks: [utc_now: 0, utc_today: 0]]},
           # Name the mock used to stub your clock.
           # {CredoSnowplow.PassthroughClockStub, [files: %{included: ["test/**/*.exs"]}, clock_mock: Acme.Clock.Mock]},
+          # List shared topics and the event tags carrying IDs.
+          # {CredoSnowplow.PhoenixPubSubUnpinnedEvent, [files: %{included: ["test/**/*.exs"]}, shared_events: %{"exports" => [:exported]}]},
           # List PostgreSQL repos shared across tests.
           # {CredoSnowplow.PostgreSQLSequenceReset, [files: %{included: ["test/**/*.exs"]}, repo_modules: [Acme.Repo]]},
           # List PostgreSQL repos using pooled sandbox connections.

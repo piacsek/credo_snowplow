@@ -15,6 +15,7 @@ A **Policy** label marks a choice that depends on your team's conventions or inf
 | --- | --- |
 | [`ProcessMonitorAfterStop`](flaky-tests.md#monitor-the-worker-before-requesting-shutdown) | **Configure** Set `stop_messages` to detect a late monitor followed by a specific exit reason assertion. |
 | [`NoSleepInTests`](flaky-tests.md#wait-on-the-event-never-sleep) | Replace fixed sleeps with a completion signal. |
+| [`GenServerCastWithoutBarrier`](flaky-tests.md#wait-for-a-cast-to-finish-before-asserting) | **Configure** Set `reply_tags` or `ets_write_tags` to catch immediate mailbox or ETS assertions after a cast. |
 | [`ShortBarrierTimeout`](flaky-tests.md#never-wait-less-than-one-second) | Check explicit ExUnit, LiveView and Task timeouts in tests. Set `min_timeout` in milliseconds for your runners. |
 | [`EmptyCaptureWithAsync`](flaky-tests.md#never-assert-an-empty-or-exact-log-capture-in-async-tests) | Avoid empty or exact captures when concurrent tests can write to the log or stderr. |
 | [`RefuteShortLiteralMatch`](flaky-tests.md#never-refute-a-short-literal-against-a-whole-page) | **Policy** Focus negative assertions on a field or element. Tune literal limits for your output. |
@@ -76,10 +77,11 @@ A **Policy** label marks a choice that depends on your team's conventions or inf
 | [`ConstantAdvisoryLock`](flaky-tests.md#derive-advisory-lock-keys-from-the-record) | **Policy** Check transaction advisory locks intended to protect individual records. |
 | [`ArrayAggWithoutOrder`](flaky-tests.md#order-inside-sql-aggregates) | **Policy** Check SQL aggregates when consumers rely on the order of the result. |
 
-## Phoenix LiveView
+## Phoenix LiveView and PubSub
 
 | Check | When to use it |
 | --- | --- |
+| [`PhoenixPubSubUnpinnedEvent`](flaky-tests.md#pin-the-expected-event-before-receiving) | **Configure** Map shared Phoenix PubSub topics to event tags whose IDs should be pinned in `assert_receive`. |
 | [`LiveViewEndsWithPendingExpect`](flaky-tests.md#never-end-a-liveview-test-with-an-expectation-pending) | Use with Mox when an expectation may run after a LiveView mounts. |
 | [`NoBareTaskInLiveView`](flaky-tests.md#never-start-a-bare-task-in-a-liveview) | Prefer LiveView-managed tasks. Add project wrappers to `task_helpers` as `{Module, :function}` pairs. |
 | [`UncheckedRenderAsync`](flaky-tests.md#wait-for-async-work-through-one-checked-helper) | Check local `render_async` calls for unchecked failures. Optionally name a checked wrapper with `render_async_helper`. |

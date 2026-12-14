@@ -75,6 +75,10 @@ defmodule CredoSnowplow.Helpers.RequiredParams do
     :ok
   end
 
+  defp valid?(:reply_tags, [_ | _] = pairs), do: valid_list?(:tag_pair, pairs)
+  defp valid?(:tag_pair, {cast, reply}), do: valid?(:field, cast) and valid?(:field, reply)
+  defp valid?(:ets_write_tags, [_ | _] = tags), do: valid_list?(:field, tags)
+
   defp valid?(:callbacks, [_ | _] = callbacks), do: valid_list?(:callback, callbacks)
   defp valid?(:callback, {name, arity}), do: valid?(:function, name) and is_integer(arity) and arity in 0..255
 
@@ -115,6 +119,8 @@ defmodule CredoSnowplow.Helpers.RequiredParams do
   defp valid_list?(type, [value | rest]), do: valid?(type, value) and valid_list?(type, rest)
   defp valid_list?(_type, _invalid), do: false
 
+  defp description(:reply_tags), do: "a non-empty list of cast and reply atom pairs"
+  defp description(:ets_write_tags), do: "a non-empty list of cast tags"
   defp description(:callbacks), do: "a non-empty list of callback names and arities"
   defp description(:function_list), do: "a non-empty list of function name atoms"
   defp description(:module_list), do: "a non-empty list of Elixir modules"
