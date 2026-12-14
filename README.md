@@ -135,6 +135,7 @@ defined only in test support are allowed.
 | `PartialClockStub` | Supply `clock_mock` and a non-empty `clock_callbacks` list of names and arities. |
 | `PassthroughClockStub` | Supply `clock_mock`. |
 | `PhoenixPubSubUnpinnedEvent` | Map shared topics to event tags in `shared_events`, for example `%{"exports" => [:exported]}`. |
+| `PostgreSQLClockAfterFreeze` | Supply `freeze_helper`. Set `freeze_helper_module` for qualified calls and `repo_modules` for raw SQL. |
 | `PostgreSQLSequenceReset`, `PostgreSQLSessionAdvisoryLock` | Set `repo_modules` to a non-empty list of PostgreSQL repos, such as `[Acme.Repo]`. |
 | `ProcessMonitorAfterStop` | Set `stop_messages` to the atom messages that request shutdown. |
 
@@ -257,6 +258,7 @@ For a project with sequence-generated user IDs and unique user email addresses, 
 | `PartialClockStub` | `clock_mock: nil`, `clock_callbacks: []` |
 | `PassthroughClockStub` | `clock_mock: nil`, `clock_callbacks: []`, `clock_real: nil`, `freeze_helper: nil` |
 | `PhoenixPubSubUnpinnedEvent` | `shared_events: %{}` |
+| `PostgreSQLClockAfterFreeze` | `freeze_helper: nil`, `freeze_helper_module: nil`, `repo_modules: []` |
 | `PostgreSQLSequenceReset`, `PostgreSQLSessionAdvisoryLock` | `repo_modules: []` |
 | `ProcessMonitorAfterStop` | `stop_messages: []` |
 | `RefuteShortLiteralMatch`, `ShortBarrierTimeout`, `UncheckedRenderAsync` | `render_async_helper: nil` |
