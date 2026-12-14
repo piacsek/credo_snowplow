@@ -38,6 +38,8 @@
           # {CredoSnowplow.PassthroughClockStub, [files: %{included: ["test/**/*.exs"]}, clock_mock: Acme.Clock.Mock]},
           # List shared topics and the event tags carrying IDs.
           # {CredoSnowplow.PhoenixPubSubUnpinnedEvent, [files: %{included: ["test/**/*.exs"]}, shared_events: %{"exports" => [:exported]}]},
+          # Specify the freeze helper and any repos running literal SQL.
+          # {CredoSnowplow.PostgreSQLClockAfterFreeze, [files: %{included: ["test/**/*.exs"]}, freeze_helper: :freeze_clock!, repo_modules: [Acme.Repo]]},
           # List PostgreSQL repos shared across tests.
           # {CredoSnowplow.PostgreSQLSequenceReset, [files: %{included: ["test/**/*.exs"]}, repo_modules: [Acme.Repo]]},
           # List PostgreSQL repos using pooled sandbox connections.

@@ -23,17 +23,17 @@ defmodule CredoSnowplow.Helpers.PostgresQuery do
     |> Enum.reverse()
   end
 
-  defp query({{:., _, [{:__aliases__, _, @sql}, fun]}, meta, [{:__aliases__, _, repo}, sql | _]}, modules)
-       when fun in @functions and is_binary(sql) do
+  def query({{:., _, [{:__aliases__, _, @sql}, fun]}, meta, [{:__aliases__, _, repo}, sql | _]}, modules)
+      when fun in @functions and is_binary(sql) do
     if repo in modules, do: {meta[:line], sql}
   end
 
-  defp query({{:., _, [{:__aliases__, _, repo}, fun]}, meta, [sql | _]}, modules)
-       when fun in @functions and is_binary(sql) do
+  def query({{:., _, [{:__aliases__, _, repo}, fun]}, meta, [sql | _]}, modules)
+      when fun in @functions and is_binary(sql) do
     if repo in modules, do: {meta[:line], sql}
   end
 
-  defp query(_, _), do: nil
+  def query(_, _), do: nil
 
   # Keep quoted data and comments opaque. A function name must be a complete
   # identifier followed by a parenthesis, optionally qualified by pg_catalog.
@@ -44,36 +44,47 @@ defmodule CredoSnowplow.Helpers.PostgresQuery do
     | "(?:""|[^"])*" | [\w$]+ | \S
   """sxu
 
-  defp collect(sql, names, line, acc) do
-    tokens =
-      for [token] <- Regex.scan(@token, sql, capture: :first),
-          not String.starts_with?(token, ["--", "/*"]),
-          do: identifier(token)
+  defp tokens(sql) do
+    for [token] <- Regex.scan(@token, sql, capture: :first), not String.starts_with?(token, ["--", "/*"]), do: token
+  end
 
-    case executed_function(tokens, names) do
+  defp collect(sql, names, line, acc) do
+    case sql |> tokens() |> Enum.map(&identifier/1) |> executable() |> function(names) do
       nil -> acc
       name -> [{line, name} | acc]
     end
   end
 
+  def clock_read(sql, kind) do
+    tokens = sql |> tokens() |> Enum.map(&String.downcase(&1, :ascii))
+    if kind == :fragment, do: clock(tokens), else: clock(executable(tokens))
+  end
+
+  defp clock(["pg_catalog", ".", "now", "(", ")" | _]), do: "now()"
+  defp clock([_, ".", _ | rest]), do: clock(rest)
+  defp clock(["now", "(", ")" | _]), do: "now()"
+  defp clock([name | _]) when name in ["current_timestamp", "current_date"], do: String.upcase(name)
+  defp clock([_ | rest]), do: clock(rest)
+  defp clock([]), do: nil
+
   defp identifier("\"" <> rest), do: binary_part(rest, 0, byte_size(rest) - 1)
   defp identifier(token), do: String.downcase(token, :ascii)
 
   # Plain EXPLAIN plans the statement. ANALYZE also executes it.
-  defp executed_function(["explain", "(" | rest], names) do
+  defp executable(["explain", "(" | rest]) do
     {options, query} = Enum.split_while(rest, &(&1 != ")"))
-    if analyze?(options), do: function(query, names)
+    if analyze?(options), do: query, else: []
   end
 
-  defp executed_function(["explain", mode | rest], names) when mode in ["analyze", "analyse"],
-    do: function(rest, names)
+  defp executable(["explain", mode | rest]) when mode in ["analyze", "analyse"],
+    do: rest
 
-  defp executed_function([statement | rest], names)
+  defp executable([statement | rest])
        when statement in ~w(select with values insert update delete merge) do
-    function(rest, names)
+    rest
   end
 
-  defp executed_function(_, _names), do: nil
+  defp executable(_), do: []
 
   defp analyze?([mode, value | _]) when mode in ["analyze", "analyse"], do: value in [",", "true", "on", "1"]
   defp analyze?([mode]), do: mode in ["analyze", "analyse"]

@@ -14,6 +14,7 @@ additional safeguards you can adopt separately.
    - [Read time through one clock module](#read-time-through-one-clock-module)
    - [Make every today helper read the clock](#make-every-today-helper-read-the-clock)
    - [Freeze the whole clock through one helper](#freeze-the-whole-clock-through-one-helper)
+   - [Bind frozen time in PostgreSQL queries](#bind-frozen-time-in-postgresql-queries)
    - [Never mix a frozen clock with the wall clock](#never-mix-a-frozen-clock-with-the-wall-clock)
    - [Pin the time behind unique job conflicts](#pin-the-time-behind-unique-job-conflicts)
 2. [Shared rows and database locks](#shared-rows-and-database-locks)
@@ -175,6 +176,20 @@ setup do
   :ok
 end
 ```
+
+### Bind frozen time in PostgreSQL queries
+
+`CredoSnowplow.PostgreSQLClockAfterFreeze` checks literal `fragment` expressions after the configured one-argument `freeze_helper` in the same block. Set `freeze_helper_module` for a qualified or explicitly imported helper. List `repo_modules` to inspect literal SQL through those repos and `Ecto.Adapters.SQL`.
+
+A token expiring five minutes after a frozen instant can already be expired according to PostgreSQL. Replace `fragment("now()")`, `CURRENT_TIMESTAMP` or `CURRENT_DATE` with the corresponding bound application time or date.
+
+```elixir
+freeze_clock!(frozen)
+now = MyApp.Clock.utc_now()
+active = from t in Token, where: t.expires_at > ^now
+```
+
+Scope this check to PostgreSQL tests using Ecto fragments. It skips dynamic SQL, separate setup callbacks and queries hidden in helper functions. It cannot determine whether a constructed query is executed.
 
 ### Never mix a frozen clock with the wall clock
 
