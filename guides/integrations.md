@@ -69,6 +69,8 @@ A **Policy** label marks a choice that depends on your team's conventions or inf
 | Check | When to use it |
 | --- | --- |
 | [`DdlInAsyncTest`](flaky-tests.md#keep-schema-changes-and-table-locks-out-of-async-tests) | Find schema changes and table locks in async tests that share a database. |
+| [`PostgreSQLSequenceReset`](flaky-tests.md#keep-sequence-resets-out-of-shared-databases) | **Configure** List shared PostgreSQL repos in `repo_modules` to catch `setval` calls. |
+| [`PostgreSQLSessionAdvisoryLock`](flaky-tests.md#keep-session-advisory-locks-out-of-pooled-connections) | **Configure** List pooled PostgreSQL repos in `repo_modules` to catch session lock acquisitions. |
 | [`ConstantAdvisoryLock`](flaky-tests.md#derive-advisory-lock-keys-from-the-record) | **Policy** Check transaction advisory locks intended to protect individual records. |
 | [`ArrayAggWithoutOrder`](flaky-tests.md#order-inside-sql-aggregates) | **Policy** Check SQL aggregates when consumers rely on the order of the result. |
 

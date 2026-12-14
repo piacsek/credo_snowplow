@@ -21,6 +21,8 @@ additional safeguards you can adopt separately.
    - [Keep schema changes and table locks out of async tests](#keep-schema-changes-and-table-locks-out-of-async-tests)
    - [Isolate tests that run migrations](#isolate-tests-that-run-migrations)
    - [Derive advisory lock keys from the record](#derive-advisory-lock-keys-from-the-record)
+   - [Keep sequence resets out of shared databases](#keep-sequence-resets-out-of-shared-databases)
+   - [Keep session advisory locks out of pooled connections](#keep-session-advisory-locks-out-of-pooled-connections)
    - [Commit outside the sandbox only through a cleanup helper](#commit-outside-the-sandbox-only-through-a-cleanup-helper)
    - [Never reuse a literal unique value across async files](#never-reuse-a-literal-unique-value-across-async-files)
    - [Never insert a fixed id in an async test](#never-insert-a-fixed-id-in-an-async-test)
@@ -361,6 +363,40 @@ Good:
 ```elixir
 Repo.query!("SELECT pg_advisory_xact_lock($1)", [:erlang.phash2({:invoice, invoice.id})])
 ```
+
+### Keep sequence resets out of shared databases
+
+**Symptom.** An insert fails with a duplicate primary key after another test resets a sequence.
+
+**Cause.** PostgreSQL makes changes from `setval` visible to other sessions immediately.
+Rolling back the sandbox transaction leaves the sequence at its new position.
+
+```elixir
+Repo.query!("SELECT setval('invoices_id_seq', 1, false)")
+```
+
+**Rule.** Use the ID returned by each insert. Run deliberate sequence resets in an isolated
+database. Configure `CredoSnowplow.PostgreSQLSequenceReset` with `repo_modules: [Acme.Repo]`
+to report literal SQL calling `setval` on shared repos, including in synchronous tests.
+
+### Keep session advisory locks out of pooled connections
+
+**Symptom.** An advisory lock request times out after the test that acquired the lock has ended.
+
+**Cause.** A session lock stays with the database connection when the sandbox rolls back.
+Other connections can keep waiting while that connection sits idle in the pool.
+
+**Rule.** Use a transaction lock when the lock should end at rollback.
+
+```elixir
+Repo.query!("SELECT pg_advisory_xact_lock($1)", [invoice.id])
+```
+
+For intentional session locks, guarantee release on the same connection. Configure
+`CredoSnowplow.PostgreSQLSessionAdvisoryLock` with `repo_modules: [Acme.Repo]` to flag
+`pg_advisory_lock`, `pg_try_advisory_lock` and their shared variants in literal SQL.
+It reports acquisitions even when cleanup is present. Exclude files that deliberately
+exercise session locking on isolated connections.
 
 ### Commit outside the sandbox only through a cleanup helper
 
