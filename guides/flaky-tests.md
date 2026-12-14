@@ -179,7 +179,7 @@ back on literal dates that expire.
 
 **Rule.** Production code, factories and test support read now and today through the clock module,
 never `DateTime.utc_now/0`, `Date.utc_today/0`, `NaiveDateTime.utc_now/0`, `Timex.now/0` or
-`Timex.today/0`. Tests build dates relative to the clock. Checks: `CredoSnowplow.NoWallClockOutsideClock`, `CredoSnowplow.NoWallClockInFactories`.
+`Timex.today/0`. Tests build dates relative to the clock. `CredoSnowplow.DirectWallClockRead` checks these calls.
 
 Bad:
 
@@ -211,8 +211,8 @@ end
 **Cause.** A helper that computes "today" in a local time zone reads the real clock, so it
 disagrees with the frozen clock the rest of the test uses.
 
-**Rule.** Any function named like `today`, `*_today` or `local_date` gets its instant from the clock
-module. Check: `CredoSnowplow.TodayHelperUsesClock`.
+**Rule.** Derive local dates from the same clock as the rest of the app.
+`CredoSnowplow.DirectWallClockRead` checks the time source regardless of the helper's name.
 
 Bad:
 
@@ -234,9 +234,11 @@ the real date in another.
 **Cause.** The test stubbed one clock function (`utc_now`) and left the others (`today`) real, or
 wrote a stub that returns the wall clock and so freezes nothing.
 
-**Rule.** Freeze time only through the freeze helper, which sets every clock function from one
-instant. A stub of the clock mock in a test file is rejected, and so is a stub that returns the wall
-clock. Checks: `CredoSnowplow.RequireFreezeClock`, `CredoSnowplow.PassthroughClockStub`.
+**Rule.** Derive every clock callback from the same instant. A shared freeze helper is one
+way to do this. Configure `CredoSnowplow.PartialClockStub` with the actual callback names and
+arities, for example `clock_callbacks: [utc_now: 0, today: 0]`. It checks each test, setup or
+function independently. `CredoSnowplow.PassthroughClockStub` catches callbacks that simply
+return wall time.
 
 Bad:
 
@@ -264,7 +266,7 @@ end
 **Cause.** The test froze the clock but built fixtures from the real date.
 
 **Rule.** A test file that freezes the clock does not read the wall clock anywhere. Derive every
-time from the frozen instant. Checks: `CredoSnowplow.MixedFrozenClock`, `CredoSnowplow.WallClockWithFreezeClock`.
+time from the frozen instant. `CredoSnowplow.MixedFrozenAndWallClock` recognizes the configured helper, mock or both.
 
 Bad:
 
