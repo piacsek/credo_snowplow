@@ -63,9 +63,11 @@ A **Policy** label marks a choice that depends on your team's conventions or inf
 | [`NoRawUnboxedRun`](flaky-tests.md#commit-outside-the-sandbox-only-through-a-cleanup-helper) | Check direct unboxed writes. Configure commit wrappers to catch their use in async modules too. |
 | [`OnExitDb`](flaky-tests.md#keep-the-database-and-feature-flags-out-of-exit-callbacks) | Check database and flag access after test exit. Only the callback of a recognized commit wrapper is exempt. |
 | [`SeedsInAsyncTest`](flaky-tests.md#keep-full-seeds-out-of-async-tests) | Check seed scripts. Supply `seeds_module` and `seed_function` together to recognize project entry points. |
+| [`ExMachinaAndEctoConsecutiveSequenceValues`](flaky-tests.md#allow-gaps-in-generated-ids) | **Configure** Set `sequence_fields` to catch consecutive values expected from two inserts on the same factory or schema. |
 | [`ExMachinaAndEctoFixedSequenceValue`](flaky-tests.md#never-insert-a-fixed-id-in-an-async-test) | **Configure** Set `sequence_fields` to detect fixed integers that can collide with generated values. |
 | [`ExMachinaAndEctoUniqueValueCollision`](flaky-tests.md#never-reuse-a-literal-unique-value-across-async-files) | **Configure** Set `unique_fields` or `param_map_fields` to find repeated values across concurrent modules and parameter sets. |
 | [`GetOrInsertSharedReferenceRow`](flaky-tests.md#seed-shared-reference-rows-once) | **Configure** Set `catalog_schemas` to the shared reference schemas seeded before the suite. |
+| [`EctoRepoAllOrderAssertion`](flaky-tests.md#order-rows-before-comparing-positions) | **Configure** Set `repo_modules` to flag fixed list positions on visible unordered Ecto queries. |
 | [`OrderByWithoutTieBreaker`](flaky-tests.md#break-ties-when-ordering-by-a-timestamp) | **Policy** Check timestamp ordering where equal values need a stable tie-breaker. |
 
 ## PostgreSQL
@@ -73,6 +75,7 @@ A **Policy** label marks a choice that depends on your team's conventions or inf
 | Check | When to use it |
 | --- | --- |
 | [`DdlInAsyncTest`](flaky-tests.md#keep-schema-changes-and-table-locks-out-of-async-tests) | Find schema changes and table locks in async tests that share a database. |
+| [`PostgreSQLClockAfterFreeze`](flaky-tests.md#bind-frozen-time-in-postgresql-queries) | **Configure** Set `freeze_helper` to catch PostgreSQL time reads in Ecto fragments. List `repo_modules` to include literal SQL queries. |
 | [`PostgreSQLSequenceReset`](flaky-tests.md#keep-sequence-resets-out-of-shared-databases) | **Configure** List shared PostgreSQL repos in `repo_modules` to catch `setval` calls. |
 | [`PostgreSQLSessionAdvisoryLock`](flaky-tests.md#keep-session-advisory-locks-out-of-pooled-connections) | **Configure** List pooled PostgreSQL repos in `repo_modules` to catch session lock acquisitions. |
 | [`ConstantAdvisoryLock`](flaky-tests.md#derive-advisory-lock-keys-from-the-record) | **Policy** Check transaction advisory locks intended to protect individual records. |

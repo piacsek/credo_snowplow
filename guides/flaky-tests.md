@@ -14,6 +14,7 @@ additional safeguards you can adopt separately.
    - [Read time through one clock module](#read-time-through-one-clock-module)
    - [Make every today helper read the clock](#make-every-today-helper-read-the-clock)
    - [Freeze the whole clock through one helper](#freeze-the-whole-clock-through-one-helper)
+   - [Bind frozen time in PostgreSQL queries](#bind-frozen-time-in-postgresql-queries)
    - [Never mix a frozen clock with the wall clock](#never-mix-a-frozen-clock-with-the-wall-clock)
    - [Pin the time behind unique job conflicts](#pin-the-time-behind-unique-job-conflicts)
 2. [Shared rows and database locks](#shared-rows-and-database-locks)
@@ -25,6 +26,7 @@ additional safeguards you can adopt separately.
    - [Keep session advisory locks out of pooled connections](#keep-session-advisory-locks-out-of-pooled-connections)
    - [Commit outside the sandbox only through a cleanup helper](#commit-outside-the-sandbox-only-through-a-cleanup-helper)
    - [Never reuse a literal unique value across async files](#never-reuse-a-literal-unique-value-across-async-files)
+   - [Allow gaps in generated ids](#allow-gaps-in-generated-ids)
    - [Never insert a fixed id in an async test](#never-insert-a-fixed-id-in-an-async-test)
    - [Never fold a unique integer into a small range](#never-fold-a-unique-integer-into-a-small-range)
    - [Seed shared reference rows once](#seed-shared-reference-rows-once)
@@ -49,6 +51,7 @@ additional safeguards you can adopt separately.
    - [Break ties when ordering by a timestamp](#break-ties-when-ordering-by-a-timestamp)
    - [Sort dates with their module](#sort-dates-with-their-module)
    - [Order inside SQL aggregates](#order-inside-sql-aggregates)
+   - [Order rows before comparing positions](#order-rows-before-comparing-positions)
    - [Never pick a row by position from an unordered query](#never-pick-a-row-by-position-from-an-unordered-query)
    - [Keep factories deterministic](#keep-factories-deterministic)
    - [Pin the seed of any random pick in a test](#pin-the-seed-of-any-random-pick-in-a-test)
@@ -176,6 +179,20 @@ setup do
   :ok
 end
 ```
+
+### Bind frozen time in PostgreSQL queries
+
+`CredoSnowplow.PostgreSQLClockAfterFreeze` checks literal `fragment` expressions after the configured one-argument `freeze_helper` in the same block. Set `freeze_helper_module` for a qualified or explicitly imported helper. List `repo_modules` to inspect literal SQL through those repos and `Ecto.Adapters.SQL`.
+
+A token expiring five minutes after a frozen instant can already be expired according to PostgreSQL. Replace `fragment("now()")`, `CURRENT_TIMESTAMP` or `CURRENT_DATE` with the corresponding bound application time or date.
+
+```elixir
+freeze_clock!(frozen)
+now = MyApp.Clock.utc_now()
+active = from t in Token, where: t.expires_at > ^now
+```
+
+Scope this check to PostgreSQL tests using Ecto fragments. It skips dynamic SQL, separate setup callbacks and queries hidden in helper functions. It cannot determine whether a constructed query is executed.
 
 ### Never mix a frozen clock with the wall clock
 
@@ -461,6 +478,12 @@ Good:
 ```elixir
 user = insert(:user, email: "user#{System.unique_integer([:positive])}@example.com")
 ```
+
+### Allow gaps in generated ids
+
+`CredoSnowplow.ExMachinaAndEctoConsecutiveSequenceValues` tracks two local bindings from the same ExMachina-style factory or the same schema and configured Ecto repo. For `sequence_fields: %{"invoice" => [:id]}`, it flags `assert b.id == a.id + 1` after two `insert(:invoice)` calls. For `Repo.insert!(%Invoice{})`, also list the repo in `repo_modules`.
+
+Concurrent inserts and rolled-back transactions can consume sequence values. Use each returned ID directly. The check skips explicit values, unknown attributes and fields outside the configuration. It treats local `insert` and `insert!` calls with a factory atom as factory inserts. Scope it to tests using that convention.
 
 ### Never insert a fixed id in an async test
 
@@ -940,6 +963,12 @@ Good:
 select: {t.id, fragment("array_agg(? ORDER BY ?, ?)", m.name, m.name, m.id)}
 ```
 
+### Order rows before comparing positions
+
+`CredoSnowplow.EctoRepoAllOrderAssertion` checks direct equality and match assertions on `Repo.all(from i in Invoice, ...)` for repos listed in `repo_modules`. It requires a visible schema or literal table, no `order_by` clause and at least two distinguishable list positions. For example, `assert [^a, ^b] = Repo.all(from i in Invoice)` relies on database order.
+
+Use a deterministic `order_by` including a unique tie-breaker or compare results without depending on order. Review query variables, helpers and repo callbacks separately because the final SQL can differ from the visible query.
+
 ### Never pick a row by position from an unordered query
 
 **Symptom.** "The second row" is sometimes a different row.
@@ -947,7 +976,7 @@ select: {t.id, fragment("array_agg(? ORDER BY ?, ?)", m.name, m.name, m.id)}
 **Cause.** A query without `ORDER BY` returns rows in no defined order.
 
 **Rule.** A test that picks a row by position orders the query first, by time and then by id.
-A lint check cannot spot this reliably; catch it in review.
+Review indirect queries and uses of a row after a list match. The [positional assertion check](#order-rows-before-comparing-positions) covers direct assertions.
 
 Bad:
 
