@@ -10,7 +10,8 @@ defmodule CredoSnowplow.ExampleCredoTest do
     CredoSnowplow.NoRandomFactoryValues,
     CredoSnowplow.ObanUniqueConflictWithoutPinnedTime,
     CredoSnowplow.OrderByWithoutTieBreaker,
-    CredoSnowplow.RefuteShortLiteralMatch
+    CredoSnowplow.RefuteShortLiteralMatch,
+    CredoSnowplow.SetupAllSharedAgent
   ]
 
   setup_all do

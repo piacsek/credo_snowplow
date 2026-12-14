@@ -56,6 +56,7 @@ additional safeguards you can adopt separately.
    - [Never assert an empty or exact log capture in async tests](#never-assert-an-empty-or-exact-log-capture-in-async-tests)
    - [Never change the global log level](#never-change-the-global-log-level)
    - [Replace module-swapping mocks with Mox](#replace-module-swapping-mocks-with-mox)
+   - [Give each test its own Agent](#give-each-test-its-own-agent)
    - [Never write global state in async files](#never-write-global-state-in-async-files)
    - [Restore every environment write after the test](#restore-every-environment-write-after-the-test)
    - [Set the Mix shell only through a restoring helper](#set-the-mix-shell-only-through-a-restoring-helper)
@@ -1107,6 +1108,20 @@ Good:
 expect(MyApp.HTTPClientMock, :get, fn _url -> {:ok, %{status: 200}} end)
 assert {:ok, _rates} = Rates.fetch()
 ```
+
+### Give each test its own Agent
+
+`CredoSnowplow.SetupAllSharedAgent` compares direct Agent accesses in different tests that destructure the same context key. It recognizes a supervised Agent or a successful `Agent.start_link` or `Agent.start` binding immediately before the context is returned.
+
+An update can change what a later test reads even when the module runs synchronously. Use per-test setup to give each test an independent cache.
+
+```elixir
+setup do
+  %{cache: start_supervised!({Agent, fn -> %{} end})}
+end
+```
+
+Enable this policy for tests that expect fresh state. It skips indirect fixtures and accesses hidden in helpers.
 
 ### Never write global state in async files
 

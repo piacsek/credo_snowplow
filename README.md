@@ -110,6 +110,7 @@ the same list as the baseline. Adjust paths and example settings before running 
 | `ObanUniqueConflictWithoutPinnedTime` | Tests assert unique job conflicts with Oban Pro's Smart engine. Scope to finite periods. |
 | `OrderByWithoutTieBreaker` | Ecto queries ordered by date or timestamp must also resolve ties. |
 | `RefuteShortLiteralMatch` | The team discourages short negative substring assertions that can match unrelated output. |
+| `SetupAllSharedAgent` | Tests should start with independent Agent state. |
 
 ### Required options
 
