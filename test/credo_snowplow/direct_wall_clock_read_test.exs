@@ -3,6 +3,77 @@ defmodule CredoSnowplow.DirectWallClockReadTest do
 
   alias CredoSnowplow.DirectWallClockRead
 
+  test "checks inline HEEx expressions at their original lines" do
+    issues =
+      ~S'''
+      def today(assigns) do
+        ~H"""
+        <time datetime={DateTime.to_iso8601(DateTime.utc_now())}>
+          {Date.to_iso8601(Date.utc_today())}
+          <%= if Timex.today() do %>
+            <%= :os.system_time() %>
+          <% end %>
+        </time>
+        """
+      end
+      def now(assigns), do: ~H"{System.system_time()}"
+      '''
+      |> to_source_file()
+      |> run_check(DirectWallClockRead, clock_module: MyApp.Clock)
+
+    assert Enum.map(issues, &{&1.line_no, &1.trigger}) == [
+             {3, "DateTime.utc_now"},
+             {4, "Date.utc_today"},
+             {5, "Timex.today"},
+             {6, ":os.system_time"},
+             {11, "System.system_time"}
+           ]
+
+    assert Enum.all?(issues, &String.contains?(&1.message, "MyApp.Clock"))
+  end
+
+  test "ignores HEEx text, comments, strings and the application clock" do
+    ~S'''
+    ~H"""
+    <code title="{Timex.now()}">Date.utc_today()</code>
+    <pre phx-no-curly-interpolation>{DateTime.utc_now()}</pre>
+    <script>if (ok) {Date.utc_today()}</script>
+    <style>.example {Timex.today()}</style>
+    <!-- {System.os_time()} -->
+    <%!-- {DateTime.utc_now()} <%= Timex.today() %> --%>
+    {"Date.utc_today()"} <%= "DateTime.utc_now()" %>
+    {MyApp.Clock.utc_now()}
+    """
+    '''
+    |> to_source_file()
+    |> run_check(DirectWallClockRead, clock_module: MyApp.Clock)
+    |> refute_issues()
+  end
+
+  test "keeps nested expressions and multiple reads on one line in a standalone file" do
+    source =
+      Credo.SourceFile.parse(
+        """
+        <.card data={%{
+          label: "}", clock: &Date.utc_today/0
+        }}>
+          {DateTime.utc_now()} {DateTime.utc_now()}
+        </.card>
+        """,
+        "lib/card.html.heex"
+      )
+
+    issues = DirectWallClockRead.run(source)
+
+    assert Enum.map(issues, &{&1.line_no, &1.trigger}) == [
+             {2, "Date.utc_today"},
+             {4, "DateTime.utc_now"},
+             {4, "DateTime.utc_now"}
+           ]
+
+    assert Enum.all?(issues, &(&1.filename == "lib/card.html.heex"))
+  end
+
   test "reports Erlang system time calls and captures with their module names" do
     issues =
       """
