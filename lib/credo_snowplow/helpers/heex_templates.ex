@@ -1,4 +1,4 @@
-defmodule CredoSnowplow.Plugin.Templates do
+defmodule CredoSnowplow.Helpers.HEExTemplates do
   @moduledoc false
   use Credo.Execution.Task
 
