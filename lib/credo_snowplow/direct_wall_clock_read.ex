@@ -20,13 +20,16 @@ defmodule CredoSnowplow.DirectWallClockRead do
       params: [clock_module: "The clock to recommend for this file scope."]
     ]
 
+  alias CredoSnowplow.Helpers.HEEx
   alias CredoSnowplow.Helpers.WallClock
 
   def run(%SourceFile{} = source_file, params \\ []) do
     issue_meta = IssueMeta.for(source_file, params)
     clock = if params[:clock_module], do: inspect(params[:clock_module]), else: "an injectable clock"
 
-    for {line, trigger} <- WallClock.reads(SourceFile.ast(source_file)) do
+    ast = source_file |> SourceFile.ast() |> HEEx.expand_sigils()
+
+    for {line, trigger} <- WallClock.reads(ast) do
       format_issue(issue_meta,
         message: "#{trigger} reads the wall clock. Read the time through #{clock}.",
         trigger: trigger,

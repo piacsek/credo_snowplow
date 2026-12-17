@@ -3,6 +3,49 @@ defmodule CredoSnowplow.DirectWallClockReadTest do
 
   alias CredoSnowplow.DirectWallClockRead
 
+  test "checks inline HEEx expressions at their original lines" do
+    issues =
+      ~S'''
+      def today(assigns) do
+        ~H"""
+        <time datetime={DateTime.to_iso8601(DateTime.utc_now())}>
+          {Date.to_iso8601(Date.utc_today())}
+          <%= if Timex.today() do %>
+            <%= :os.system_time() %>
+          <% end %>
+        </time>
+        """
+      end
+      def now(assigns), do: ~H"{System.system_time()}"
+      '''
+      |> to_source_file()
+      |> run_check(DirectWallClockRead, clock_module: MyApp.Clock)
+
+    assert Enum.map(issues, &{&1.line_no, &1.trigger}) == [
+             {3, "DateTime.utc_now"},
+             {4, "Date.utc_today"},
+             {5, "Timex.today"},
+             {6, ":os.system_time"},
+             {11, "System.system_time"}
+           ]
+
+    assert Enum.all?(issues, &String.contains?(&1.message, "MyApp.Clock"))
+  end
+
+  test "ignores HEEx text, comments, strings and the application clock" do
+    ~S'''
+    ~H"""
+    <code>Date.utc_today()</code>
+    <%!-- {DateTime.utc_now()} <%= Timex.today() %> --%>
+    {"Date.utc_today()"} <%= "DateTime.utc_now()" %>
+    {MyApp.Clock.utc_now()}
+    """
+    '''
+    |> to_source_file()
+    |> run_check(DirectWallClockRead, clock_module: MyApp.Clock)
+    |> refute_issues()
+  end
+
   test "reports Erlang system time calls and captures with their module names" do
     issues =
       """
