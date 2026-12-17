@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ## Unreleased
 
+## [0.3.0] - 2026-12-17
+
 ### Added
 
 - `DirectWallClockRead` now checks inline `~H` expressions and standalone HEEx files.
@@ -72,5 +74,6 @@ are relative to `CredoSnowplow`.
 - `example.credo.exs` with scoped checks and a plugin to validate project settings.
 - The flaky tests guide and `usage-rules.md` for coding agents.
 
+[0.3.0]: https://github.com/piacsek/credo_snowplow/tree/v0.3.0
 [0.2.0]: https://github.com/piacsek/credo_snowplow/tree/v0.2.0
 [0.1.0]: https://hex.pm/packages/credo_snowplow/0.1.0
