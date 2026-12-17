@@ -35,7 +35,11 @@ defmodule CredoSnowplow.DirectWallClockReadTest do
   test "ignores HEEx text, comments, strings and the application clock" do
     ~S'''
     ~H"""
-    <code>Date.utc_today()</code>
+    <code title="{Timex.now()}">Date.utc_today()</code>
+    <pre phx-no-curly-interpolation>{DateTime.utc_now()}</pre>
+    <script>if (ok) {Date.utc_today()}</script>
+    <style>.example {Timex.today()}</style>
+    <!-- {System.os_time()} -->
     <%!-- {DateTime.utc_now()} <%= Timex.today() %> --%>
     {"Date.utc_today()"} <%= "DateTime.utc_now()" %>
     {MyApp.Clock.utc_now()}
@@ -44,6 +48,30 @@ defmodule CredoSnowplow.DirectWallClockReadTest do
     |> to_source_file()
     |> run_check(DirectWallClockRead, clock_module: MyApp.Clock)
     |> refute_issues()
+  end
+
+  test "keeps nested expressions and multiple reads on one line in a standalone file" do
+    source =
+      Credo.SourceFile.parse(
+        """
+        <.card data={%{
+          label: "}", clock: &Date.utc_today/0
+        }}>
+          {DateTime.utc_now()} {DateTime.utc_now()}
+        </.card>
+        """,
+        "lib/card.html.heex"
+      )
+
+    issues = DirectWallClockRead.run(source)
+
+    assert Enum.map(issues, &{&1.line_no, &1.trigger}) == [
+             {2, "Date.utc_today"},
+             {4, "DateTime.utc_now"},
+             {4, "DateTime.utc_now"}
+           ]
+
+    assert Enum.all?(issues, &(&1.filename == "lib/card.html.heex"))
   end
 
   test "reports Erlang system time calls and captures with their module names" do
