@@ -198,8 +198,35 @@ defmodule CredoSnowplow.ConfigValidationTest do
     refute output =~ "ArgumentError"
   end
 
-  defp credo(dir, checks, plugins \\ [{CredoSnowplow.Plugin, []}]) do
-    config = %{configs: [%{name: "default", plugins: plugins, checks: %{enabled: checks}}]}
+  test "scans standalone HEEx once within both file scopes", %{tmp_dir: dir} do
+    for path <- ~w(lib/calendar.html.heex lib/skip.heex lib/global.heex test/outside.heex) do
+      file = Path.join(dir, path)
+      File.mkdir_p!(Path.dirname(file))
+
+      File.write!(file, """
+      <time datetime={DateTime.to_iso8601(DateTime.utc_now())}>
+        <%= Date.to_iso8601(Date.utc_today()) %>
+      </time>
+      """)
+    end
+
+    checks = [
+      {DirectWallClockRead, [clock_module: Acme.Clock, files: %{included: ["lib/"], excluded: ["lib/skip.heex"]}]}
+    ]
+
+    files = %{included: ["**/*.heex", "lib/*.heex"], excluded: [~r/global/]}
+    {output, status} = credo(dir, checks, [{CredoSnowplow.Plugin, []}], files)
+    assert status != 0
+    assert output =~ "calendar.html.heex:1", output
+    assert output =~ "calendar.html.heex:2"
+    assert length(String.split(output, "Acme.Clock")) == 3
+    refute output =~ "skip.heex"
+    refute output =~ "global.heex"
+    refute output =~ "outside.heex"
+  end
+
+  defp credo(dir, checks, plugins \\ [{CredoSnowplow.Plugin, []}], files \\ %{}) do
+    config = %{configs: [%{name: "default", files: files, plugins: plugins, checks: %{enabled: checks}}]}
     File.write!(Path.join(dir, ".credo.exs"), inspect(config))
 
     paths = Path.wildcard(Path.join(Mix.Project.build_path(), "lib/*/ebin"))

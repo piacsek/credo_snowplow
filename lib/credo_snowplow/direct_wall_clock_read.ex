@@ -27,7 +27,12 @@ defmodule CredoSnowplow.DirectWallClockRead do
     issue_meta = IssueMeta.for(source_file, params)
     clock = if params[:clock_module], do: inspect(params[:clock_module]), else: "an injectable clock"
 
-    ast = source_file |> SourceFile.ast() |> HEEx.expand_sigils()
+    ast =
+      if String.ends_with?(source_file.filename, ".heex") do
+        HEEx.expressions(SourceFile.source(source_file))
+      else
+        source_file |> SourceFile.ast() |> HEEx.expand_sigils()
+      end
 
     for {line, trigger} <- WallClock.reads(ast) do
       format_issue(issue_meta,

@@ -7,10 +7,15 @@ defmodule CredoSnowplow.Plugin do
 
   use Credo.Execution.Task
 
+  alias Credo.CLI.Command.Suggest.SuggestCommand
   alias CredoSnowplow.Helpers.RequiredParams
+  alias CredoSnowplow.Plugin.Templates
 
   def init(exec) do
-    Credo.Plugin.append_task(exec, :validate_config, __MODULE__)
+    exec
+    |> Credo.Plugin.append_task(:validate_config, __MODULE__)
+    |> Credo.Plugin.prepend_task(SuggestCommand, :load_and_validate_source_files, {Templates, [:separate]})
+    |> Credo.Plugin.append_task(SuggestCommand, :run_analysis, {Templates, [:check]})
   end
 
   @impl true
