@@ -6,6 +6,11 @@ All notable changes to this project are documented in this file. The format foll
 
 ## Unreleased
 
+### Added
+
+- `DirectWallClockRead` now checks inline `~H` expressions and standalone HEEx files.
+  See [HEEx templates](README.md#heex-templates) for standalone file discovery.
+
 ## [0.2.0] - 2026-12-13
 
 This release includes 48 checks. The [example configuration](example.credo.exs) enables

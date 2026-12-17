@@ -12,6 +12,10 @@ defmodule CredoSnowplow.DirectWallClockRead do
       Timex wall-clock calls and captures, plus `:erlang.system_time` and
       `:os.system_time`. Monotonic counters are allowed.
 
+      Inline `~H` expressions are checked automatically. For standalone templates,
+      enable CredoSnowplow.Plugin and add a separate glob like `lib/**/*.heex`
+      to the top-level `files.included` list.
+
       Scope the check with `files:` and exclude the real clock implementation.
       Use separate entries with disjoint file scopes for different clocks.
 

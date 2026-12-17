@@ -191,6 +191,25 @@ factory code use different clocks, replace the single example entry with disjoin
  [files: %{included: ["test/support/"]}, clock_module: Acme.TestClock]},
 ```
 
+#### HEEx templates
+
+`DirectWallClockRead` automatically checks inline `~H` sigils in Elixir files. It checks
+attribute expressions, body interpolations and EEx tags without requiring Phoenix.
+
+For standalone templates, enable the plugin and add a separate glob ending in `.heex`
+to the top-level `files.included` list in `.credo.exs`. Keep your existing Elixir paths
+and exclusions. For example, a config entry can contain these keys together with `checks:`.
+
+```elixir
+plugins: [{CredoSnowplow.Plugin, []}],
+files: %{included: ["lib/", "test/", "lib/**/*.heex"]},
+```
+
+Run `mix credo` (the default `suggest` command). The plugin handles the template glob
+separately because Credo parses its regular inputs as Elixir. The check's own `files:`
+filters still apply. A scope of `"lib/"` includes templates there. If you use explicit
+globs such as `"lib/**/*.ex"` in the check, add `"lib/**/*.heex"` there too.
+
 ### Project helpers
 
 - Set `check_checkout: true` on `SandboxModeInAsyncTest` if your case template owns sandbox
